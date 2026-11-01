@@ -1,0 +1,8 @@
+bibentry(
+  bibtype = "Manual",
+  title = "{maffect}: {GWAS} Plots with Effect Sizes, Allele Frequency and Genes",
+  author = person("Andrew", "Elmore", comment = c(ORCID = "0000-0003-0292-447X")),
+  year = "2026",
+  note = paste("R package version", meta$Version),
+  url = "https://github.com/andrew-e/maffect"
+)

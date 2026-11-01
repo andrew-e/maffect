@@ -1,7 +1,7 @@
-# Regenerate the figures in article/paper.md.
+# Regenerate the figures in article/paper.md (written to article/figures/).
 #
 # Usage (from the package root):
-#   Rscript article/make_figures.R <path/to/finngen_R12_E4_HYPERCHOL.gz>
+#   Rscript validation/paper_figures.R [path/to/finngen_R12_E4_HYPERCHOL.gz]
 #
 # The FinnGen release 12 summary statistics for E4_HYPERCHOL are public:
 #   https://storage.googleapis.com/finngen-public-data-r12/summary_stats/release/finngen_R12_E4_HYPERCHOL.gz

@@ -99,7 +99,7 @@ the strongest signals are both named within \code{max_labels}.
 For binary traits whose summary statistics report the allele frequency
 among cases and among controls, a lead variant whose reported effect
 disagrees with the crude odds ratio those frequencies imply (by an order
-of magnitude, or by six standard errors) is marked with a black ring; see
+of magnitude and at least three standard errors) is marked with a black ring; see
 \code{\link[=find_artifacts]{find_artifacts()}}.
 \item \strong{The detection boundary} is the smallest effect this study could have
 found at each frequency, drawn as a curve beneath the cloud: a true effect

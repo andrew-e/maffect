@@ -195,7 +195,7 @@ The variant near *MAN2B1* in FinnGen release 12 is an example. It has β = 12.59
 
 - **`crude_or`** is the odds ratio implied by the two frequencies. The frequencies are first oriented to the same allele as β, so the two estimates are comparable.
 - **`discrepancy`** is β − log(crude OR). **`ratio`** is the same difference as a factor between the two odds ratios, exp(|discrepancy|), in either direction. **`z_discrepancy`** is |discrepancy| / SE.
-- **`flagged`** means the ratio is at least 10, or the discrepancy is at least 6 standard errors. The first rule catches large disagreements, which are typical of ultra-rare variants. The second catches a smaller disagreement that is still many times the estimate's own uncertainty. Set your own thresholds with `ratio =` and `z =`.
+- **`flagged`** means the ratio is at least 10 and the discrepancy is at least 3 standard errors. The ratio catches large disagreements, which are typical of ultra-rare variants; the standard errors keep a large but noisy disagreement from being flagged. Standard errors alone are not a criterion: at a precise common variant, covariate adjustment can move the odds ratio by a few per cent, which is already many standard errors. Across six FinnGen release 12 endpoints (850 leads), the rule flagged 7 ultra-rare leads, each at least 86-fold out, and no common ones (`validation/finngen.R`). Set your own thresholds with `ratio =` and `z =`.
 - **Not flagged:** a difference in sign alone (`direction_disagrees` is reported), because with only a few carriers the crude odds ratio is mostly noise. Frequencies of exactly 0 or 1, or missing ones, are skipped, because they may only reflect rounding.
 - **Only lead variants are checked.** A proxy of an artefact inherits a diluted version of its estimate, so checking every hit would flag the same locus many times.
 
@@ -294,7 +294,7 @@ LDlink's answers are cached for the session. If LDlink is busy it is asked again
 
 ## Large GWAS
 
-Millions of variants below the threshold are thinned to one point per cell of a fine grid before plotting, which is invisible at normal sizes. On a 10-core Apple M4 laptop with 32 GB of memory, the 21.3 million variants of a FinnGen release 12 binary endpoint took about 18 s to read with `data.table::fread()`. Building the plot then took 4.2 s, and saving it as a PNG 1.2 s. The whole run peaked at 8.9 GB of memory, including the 3.15 GB input table.
+Millions of variants below the threshold are thinned to one point per cell of a fine grid before plotting, which is invisible at normal sizes. On a 10-core Apple M4 laptop with 32 GB of memory, the 21.3 million variants of a FinnGen release 12 binary endpoint took about 18 s to read with `data.table::fread()`. Building the plot then took 3.8 s, and saving it as a PNG 1.1 s. The whole run peaked at 10.9 GB of memory, including the 3.15 GB input table.
 
 Reading only the columns the plots use saves memory and some time. For FinnGen's files, this shrank the table from 3.15 to 2.34 GB:
 

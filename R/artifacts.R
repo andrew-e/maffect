@@ -13,8 +13,11 @@
 #' genome-wide significant locus and returns the comparison for each.
 #'
 #' A lead is `flagged` when the reported odds ratio and the crude one differ by
-#' at least `ratio`-fold, or the reported effect (on the log scale) differs
-#' from the crude one by at least `z` standard errors. The two frequencies are
+#' at least `ratio`-fold and the reported effect (on the log scale) differs
+#' from the crude one by at least `z` standard errors, so that a large but
+#' noisy disagreement is not flagged. The standard errors alone are not a
+#' criterion: at a precise common variant, adjustment that moves an odds ratio
+#' by a few per cent is already many standard errors. The two frequencies are
 #' first folded to the same orientation as the reported effect (see
 #' `effect_allele` in [standardise_sumstats()]), so the comparison is fair.
 #' Frequencies of exactly 0, 1 or missing cannot be judged (0 and 1 may only
@@ -36,9 +39,9 @@
 #'   `NULL` or `FALSE` skips annotation.
 #' @param build Genome build of the positions, `"GRCh38"` or `"GRCh37"`.
 #' @param ratio Flag when the reported odds ratio and the crude one differ by
-#'   at least this factor (either direction).
-#' @param z Flag when the reported effect differs from the crude one by at
-#'   least this many standard errors.
+#'   at least this factor (either direction)...
+#' @param z ...and the reported effect differs from the crude one by at least
+#'   this many standard errors.
 #' @param ... Passed on to [standardise_sumstats()] (e.g. column names).
 #'
 #' @return A data frame, most significant lead first, one row per lead variant
@@ -56,7 +59,7 @@
 find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
                            annotate = "nearest_gene",
                            build = c("GRCh38", "GRCh37"),
-                           ratio = 10, z = 6, ...) {
+                           ratio = 10, z = 3, ...) {
   build <- match.arg(build)
   d <- .standardise(data, ..., ccafs = TRUE)
   if (!isTRUE(attr(d, "has_ccaf"))) {
@@ -94,7 +97,7 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
 # The artefact comparison for the lead variant of every genome-wide
 # significant locus in `d`, with `row` (the row of `d`) kept so callers can
 # mark the variant on a plot.
-.artifact_table <- function(d, threshold, window, ratio = 10, z = 6) {
+.artifact_table <- function(d, threshold, window, ratio = 10, z = 3) {
   cl <- .clump(d, -log10(threshold), window)
   lead <- cl$lead
   af1 <- d$af_case[lead]
@@ -115,10 +118,10 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
   out$ratio <- exp(abs(out$discrepancy))
   out$z_discrepancy <- abs(out$discrepancy) / out$se
   out$direction_disagrees <- sign(out$beta) != sign(log(out$crude_or))
-  # A sign flip alone is not flagged (see above); an order of magnitude or a
-  # 6-SE disagreement is.
-  out$flagged <- out$ratio >= ratio |
-    (!is.na(out$z_discrepancy) & out$z_discrepancy >= z)
+  # A sign flip alone is not flagged (see above); an order of magnitude that
+  # is also several SEs is.
+  out$flagged <- out$ratio >= ratio &
+    !is.na(out$z_discrepancy) & out$z_discrepancy >= z
   out$row <- lead[ok]
   out
 }
@@ -140,7 +143,7 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
 # The rows, in `d`, of the flagged lead variants, for the plots' flag markers.
 # Drawn variants only: called on the thinned data, whose leads all survive
 # (hits are never thinned). Quiet when there is nothing to flag.
-.artifact_flags <- function(d, threshold, window, build, ratio = 10, z = 6) {
+.artifact_flags <- function(d, threshold, window, build, ratio = 10, z = 3) {
   if (!isTRUE(attr(d, "has_ccaf"))) return(integer(0))
   out <- .artifact_table(d, threshold, window, ratio, z)
   if (!any(out$flagged)) return(integer(0))

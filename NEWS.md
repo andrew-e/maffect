@@ -11,7 +11,8 @@ First release.
   from LDlink or a table of your own), `miami_plot()`, `forest_plot()` and
   `qq_plot()` (one curve per frequency class).
 * `find_artifacts()` flags lead variants whose reported effect disagrees with
-  the crude effect implied by the case and control allele frequencies.
+  the crude effect implied by the case and control allele frequencies (by at
+  least ten-fold and three standard errors), and the plots ring them.
 * `standardise_sumstats()` recognises PLINK, REGENIE, BOLT-LMM, SAIGE, METAL,
   FinnGen and GWAS-SSF columns; `find_loci()`, `nearest_gene()` and
   `ld_proxy()` are exported for use on their own.

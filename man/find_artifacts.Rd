@@ -11,7 +11,7 @@ find_artifacts(
   annotate = "nearest_gene",
   build = c("GRCh38", "GRCh37"),
   ratio = 10,
-  z = 6,
+  z = 3,
   ...
 )
 }
@@ -31,10 +31,10 @@ claims (see \code{\link[=find_loci]{find_loci()}}).}
 \item{build}{Genome build of the positions, \code{"GRCh38"} or \code{"GRCh37"}.}
 
 \item{ratio}{Flag when the reported odds ratio and the crude one differ by
-at least this factor (either direction).}
+at least this factor (either direction)...}
 
-\item{z}{Flag when the reported effect differs from the crude one by at
-least this many standard errors.}
+\item{z}{...and the reported effect differs from the crude one by at least
+this many standard errors.}
 
 \item{...}{Passed on to \code{\link[=standardise_sumstats]{standardise_sumstats()}} (e.g. column names).}
 }
@@ -58,8 +58,11 @@ magnitude. \code{find_artifacts()} screens the lead variant of every
 genome-wide significant locus and returns the comparison for each.
 
 A lead is \code{flagged} when the reported odds ratio and the crude one differ by
-at least \code{ratio}-fold, or the reported effect (on the log scale) differs
-from the crude one by at least \code{z} standard errors. The two frequencies are
+at least \code{ratio}-fold and the reported effect (on the log scale) differs
+from the crude one by at least \code{z} standard errors, so that a large but
+noisy disagreement is not flagged. The standard errors alone are not a
+criterion: at a precise common variant, adjustment that moves an odds ratio
+by a few per cent is already many standard errors. The two frequencies are
 first folded to the same orientation as the reported effect (see
 \code{effect_allele} in \code{\link[=standardise_sumstats]{standardise_sumstats()}}), so the comparison is fair.
 Frequencies of exactly 0, 1 or missing cannot be judged (0 and 1 may only

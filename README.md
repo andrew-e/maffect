@@ -91,7 +91,7 @@ Aqua is slightly under 3:1 contrast against white. The legend and direct labels 
 
 ## Tested on
 
-- **FinnGen release 12**, pure hypercholesterolaemia (E4_HYPERCHOL). This is REGENIE output for a binary trait (log odds ratios): 21.3 million variants, including 838k on chromosome X. On a 10-core Apple M4 laptop with 32 GB of memory, reading the file with `data.table::fread()` took about 18 s. `manhattan()` then built the plot in 4.2 s, and saving it as a 12 × 6.5 in PNG took 1.2 s (4.1 s as a PDF). `qq_plot()` took 4.0 s, `volcano_plot()` 6.6 s and `effect_vs_maf()` 9.4 s. The whole run peaked at 8.9 GB of memory, including the 3.15 GB input table.
+- **FinnGen release 12**, pure hypercholesterolaemia (E4_HYPERCHOL). This is REGENIE output for a binary trait (log odds ratios): 21.3 million variants, including 838k on chromosome X. On a 10-core Apple M4 laptop with 32 GB of memory, reading the file with `data.table::fread()` took about 18 s. `manhattan()` then built the plot in 3.8 s, and saving it as a 12 × 6.5 in PNG took 1.1 s (4.0 s as a PDF). `qq_plot()` took 3.0 s, `volcano_plot()` 4.9 s and `effect_vs_maf()` 8.2 s. The whole run peaked at 10.9 GB of memory, including the 3.15 GB input table. From the same data frame to a PNG, maffect took 8 s against 69 s for topr, 86 s for CMplot and 93 s for qqman, each with its defaults (`validation/compare_tools.R`).
 - **GLGC 2013 LDL cholesterol**, 2.4 million variants on hg19.
 - **The example binary-trait outputs that ship with REGENIE and SAIGE**, including SAIGE on chromosome X. The −log₁₀ *P* values computed by the package match those in the files exactly.
 
@@ -238,3 +238,15 @@ The same simulated GWAS through `qqman::manhattan()`:
 - `theme_maffect()`, `maf_colours()`: styling.
 - `genes_grch37`, `genes_grch38`: protein-coding gene coordinates from Ensembl (GRCh37 release 87, release 116).
 
+
+## Getting help and contributing
+
+Questions, bug reports and suggestions are welcome as [GitHub issues](https://github.com/andrew-e/maffect/issues); see [CONTRIBUTING](.github/CONTRIBUTING.md) for what to include and how to propose changes. Please note that the maffect project is released with a [Contributor Code of Conduct](CODE_OF_CONDUCT.md). By contributing to this project, you agree to abide by its terms.
+
+## Citation
+
+If you use maffect in published work, please cite it; `citation("maffect")` gives the current reference.
+
+## Validation
+
+The scripts in [`validation/`](validation/) reproduce the benchmarks and the real-data results in the paper and README (FinnGen release 12, GLGC 2013, and timings against qqman, topr and CMplot).

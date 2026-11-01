@@ -50,7 +50,7 @@
 #'   the OR of the risk allele. The sign of a single variant's effect only
 #'   reflects which allele the GWAS reported, so at a glance the size is what
 #'   matters. A lead variant whose effect disagrees with its own case/control
-#'   allele frequencies (by an order of magnitude, or by six standard errors;
+#'   allele frequencies (by an order of magnitude and at least three standard errors;
 #'   binary traits whose summary statistics report them) is marked with a
 #'   black ring; see [find_artifacts()].
 #'   `"signed"`: beta with its sign, oriented to the minor allele when an allele

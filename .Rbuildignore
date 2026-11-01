@@ -15,3 +15,6 @@
 ^.*\.Rproj$
 ^\.Rproj\.user$
 ^codemeta\.json$
+^CODE_OF_CONDUCT\.md$
+^CITATION\.cff$
+^validation$

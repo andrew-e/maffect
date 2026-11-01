@@ -14,6 +14,7 @@ written to `validation/results/`.
 | `glgc.R` | Loci and the smallest *P*-value (rs7412, *P* = 1.2 x 10^-652, below double precision) | GLGC 2013 LDL |
 | `cvd_check.R` | Colour distances under simulated colour vision deficiency for the maffect palettes and the default LD colours of LocusZoom.js and locuszoomr | none |
 | `paper_figures.R` | Figures 1 to 4 of the paper | FinnGen R12 E4_HYPERCHOL (figures 2 and 3) |
+| `bioinformatics_figures.R` | Figure 1 and Supplementary Figure S1 of the Bioinformatics Application Note (`article/bioinformatics/`) | FinnGen R12 E4_HYPERCHOL |
 | `readme_figures.R` | The README figures | GLGC 2013 LDL (one figure) |
 
 The REGENIE and SAIGE checks are unit tests: `tests/testthat/test-formats.R`

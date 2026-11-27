@@ -166,8 +166,8 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
   # A table of labels can name any variant, so it is matched before thinning.
   if (is.data.frame(labels)) labels <- .label_table(labels, d)
   # Below the lowest line only one point per cell of a fine grid is drawn (see
-  # .thin()). Every hit is kept, so all that follows works on far fewer rows.
-  d <- d[.thin(d$x, d$logp, below = floor_logp), ]
+  # .thin_points()). Every hit is kept, so all that follows works on far fewer rows.
+  d <- d[.thin_points(d$x, d$logp, below = floor_logp), ]
   # Lead variants whose effects disagree with their own case/control allele
   # frequencies (see find_artifacts()), marked with a ring on the effect track.
   flag_rows <- .artifact_flags(d, threshold, window, build)
@@ -181,7 +181,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
   d <- loc$d
   cl <- loc$cl
   lab <- loc$lab
-  comp <- .y_compressor(max_logp, sig, y_compress)
+  comp <- .logp_compressor(max_logp, sig, y_compress)
 
   on_track <- loc$strong_locus | (track_suggestive & !is.null(sugg))
   has_effects <- effects != "none" && isTRUE(attr(d, "has_effect")) && any(on_track)
@@ -253,7 +253,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
                          build, max_labels) {
   # Genome-wide significant leads come first because clumping works in order
   # of significance.
-  cl <- .clump(d, floor_logp, window)
+  cl <- .clump_loci(d, floor_logp, window)
   # Variants between the two lines that belong to a genome-wide significant
   # locus are just the base of its tower, not a suggestive peak.
   strong_locus <- d$logp[cl$lead] >= sig
@@ -370,7 +370,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 
 # Distance clumping on a standardised table. Returns the row index of each
 # lead variant and, for every significant variant, the locus it belongs to.
-.clump <- function(d, min_logp, window) {
+.clump_loci <- function(d, min_logp, window) {
   sig <- which(d$logp >= min_logp)
   o <- sig[order(-d$logp[sig])]
   chr_o <- d$chr[o]
@@ -393,7 +393,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 
 # The largest possible correlation between two biallelic variants with minor
 # allele frequencies f1 and f2.
-.r_max <- function(f1, f2) {
+.max_ld_r <- function(f1, f2) {
   lo <- pmin(f1, f2)
   hi <- pmax(f1, f2)
   sqrt(lo * (1 - hi) / (hi * (1 - lo)))
@@ -411,12 +411,12 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
     for (lev in setdiff(levels(d$class), "Unknown")) {
       in_class <- cl$member[d$class[cl$member] %in% lev]
       if (!length(in_class)) next
-      sub <- .clump(d[in_class, c("chr", "pos", "logp")], sig, window)
+      sub <- .clump_loci(d[in_class, c("chr", "pos", "logp")], sig, window)
       cand <- in_class[sub$lead]
       lead_of_cand <- cl$lead[locus[match(cand, cl$member)]]
       cand_ok <- cand != lead_of_cand &
         .z_from_logp(d$logp[cand]) >
-          .r_max(d$maf[cand], d$maf[lead_of_cand]) * .z_from_logp(d$logp[lead_of_cand]) + 2
+          .max_ld_r(d$maf[cand], d$maf[lead_of_cand]) * .z_from_logp(d$logp[lead_of_cand]) + 2
       idx <- c(idx, cand[!is.na(cand_ok) & cand_ok])
     }
   }
@@ -440,7 +440,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
                             ifelse(out$in_strong_locus, "base", "suggestive")),
                      levels = c("base", "suggestive", "gws"))
   if (!nrow(out)) return(out)
-  keep <- .thin(out$x, sqrt(abs(out$beta)), below = Inf, nx = 3000, ny_per_unit = 300,
+  keep <- .thin_points(out$x, sqrt(abs(out$beta)), below = Inf, nx = 3000, ny_per_unit = 300,
                 group = (as.integer(out$class) - 1L) * 3L + as.integer(out$tier))
   out[keep, ]
 }
@@ -504,7 +504,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 
 # `top_title` adds a title above the panel, below any legend (miami_plot()
 # names its upper half this way).
-.x_scale <- function(layout, labels = TRUE, top_title = NULL) {
+.genome_x_scale <- function(layout, labels = TRUE, top_title = NULL) {
   ggplot2::scale_x_continuous(
     breaks = layout$mid,
     labels = if (labels) layout$chr else NULL,
@@ -524,14 +524,14 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 }
 
 # Break the panel where the -log10(P) axis switches to its compressed scale
-# (see .y_compressor()), with the broken-axis mark (see .break_mark()).
+# (see .logp_compressor()), with the broken-axis mark (see .break_mark()).
 .axis_break <- function(at, ymax) {
   gap <- 0.008 * ymax
   .break_mark(at - gap, at + gap, "y")
 }
 
 # "5e-08" -> plotmath for 5 x 10^-8
-.p_plotmath <- function(p) {
+.p_value_plotmath <- function(p) {
   e <- floor(log10(p))
   m <- signif(p / 10^e, 2)
   if (m == 1) sprintf("10^%d", e) else sprintf("%s %%*%% 10^%d", format(m), e)
@@ -559,7 +559,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 
   ytop <- comp$f(max_logp)
   ymax <- max(ytop * 1.1, sig * 1.6)
-  yb <- .y_breaks(comp, max_logp)
+  yb <- .logp_breaks(comp, max_logp)
   pts <- point_size * base_size / 10
 
   p <- ggplot2::ggplot() + .band_layer(layout)
@@ -595,7 +595,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
     cs$colour(legend = legend && has_maf && !nrow(strong)) +
     ggplot2::scale_shape_manual(
       values = c(gws = 21, suggestive = 21), limits = c("gws", "suggestive"),
-      labels = parse(text = paste("italic(P) <", vapply(10^-c(sig, sugg %||% sig), .p_plotmath, ""))),
+      labels = parse(text = paste("italic(P) <", vapply(10^-c(sig, sugg %||% sig), .p_value_plotmath, ""))),
       name = NULL,
       guide = if (legend && !is.null(sugg)) {
         ggplot2::guide_legend(order = 2, override.aes = list(
@@ -608,7 +608,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
     lab$y <- s * comp$f(lab$logp)
     # Labels repel from every significant point, not just the labelled ones;
     # a coarse grid of hits is enough for that and keeps ggrepel fast.
-    near <- hits[.thin(hits$x, hits$y, below = Inf, nx = 600, ny_per_unit = 1), ]
+    near <- hits[.thin_points(hits$x, hits$y, below = Inf, nx = 600, ny_per_unit = 1), ]
     rep <- rbind(lab[, c("x", "y", "label", "fontface", "colour")],
                  data.frame(x = near$x, y = near$y, label = "", fontface = "plain",
                             colour = .ink$primary))
@@ -616,7 +616,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
       data = rep, mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label,
                                          fontface = .data$fontface),
       colour = rep$colour, size = base_size * .text_size$label / ggplot2::.pt,
-      family = .family(), min.segment.length = 0, segment.colour = .ink$muted, segment.size = 0.25,
+      family = .font_family(), min.segment.length = 0, segment.colour = .ink$muted, segment.size = 0.25,
       # A white halo keeps a label legible where it crosses a line or a point.
       bg.colour = "white", bg.r = 0.12, max.overlaps = Inf, seed = 42
     )
@@ -639,9 +639,9 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
   # Threshold P-values are named on a right-hand axis, level with their lines,
   # where no data point can cover them.
   lines_at <- c(sig, sugg)
-  lines_lab <- parse(text = vapply(10^-lines_at, .p_plotmath, ""))
+  lines_lab <- parse(text = vapply(10^-lines_at, .p_value_plotmath, ""))
   p +
-    .x_scale(layout, labels = x_axis, top_title = top_title) +
+    .genome_x_scale(layout, labels = x_axis, top_title = top_title) +
     ggplot2::scale_y_continuous(
       breaks = s * yb$at, labels = yb$labels,
       limits = if (down) c(-ymax, 0) else c(0, ymax),
@@ -745,7 +745,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
       shape = 1, colour = .ink$primary, stroke = 0.5 * pts, size = 3.7 * pts)) +
     (if (nrow(strong)) cs$fill(legend = FALSE)) +   # no fill data, no fill scale
     cs$colour() +
-    .x_scale(layout) +
+    .genome_x_scale(layout) +
     ggplot2::scale_y_continuous(
       transform = .track_transform(ax$trans, down),
       limits = lim, oob = scales::oob_squish, breaks = breaks,

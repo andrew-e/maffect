@@ -99,13 +99,13 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
   d <- d[is.finite(d$beta) & is.finite(d$maf) & d$maf > 0, ]
   # The typical standard error's constant, from every variant that has an SE,
   # before any thinning (see .detection_boundary()).
-  c_se <- if (detection) .se_unit(d)
+  c_se <- if (detection) .typical_se_constant(d)
   d$y <- if (signed) d$beta else abs(d$beta)
   # Rows are tracked by index while labels are matched (a table of labels can
   # name any variant, so it is matched before thinning).
   d$x <- seq_len(nrow(d))
   if (is.data.frame(labels)) labels <- .label_table(labels, d)
-  cl <- .clump(d, floor_logp, window)
+  cl <- .clump_loci(d, floor_logp, window)
   gws_leads <- cl$lead[d$logp[cl$lead] >= sig]
   lab <- .locus_labels(labels, label_col, d,
                        .label_order(gws_leads, abs(d$beta[gws_leads]), d$logp[gws_leads]),
@@ -123,7 +123,7 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
   low <- which(d$logp < floor_logp)
   yt <- ax$trans$transform(d$y[low])
   ys <- (yt - min(yt)) / max(diff(range(yt)), 1e-12) * 1500
-  keep <- c(low[.thin(d$x[low], ys, below = Inf, nx = 3000, ny_per_unit = 1)],
+  keep <- c(low[.thin_points(d$x[low], ys, below = Inf, nx = 3000, ny_per_unit = 1)],
             which(d$logp >= floor_logp))
   d <- d[sort(keep), ]
   # Lead variants whose effects disagree with their own case/control allele
@@ -139,7 +139,7 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
   cs <- .colour_spec(hits, FALSE, "binned", c(all = maf_colours(1)), NULL, floor_logp)
   hits$col <- cs$values
   hits$stack <- cs$stack
-  near <- hits[.thin(hits$x, ax$trans$transform(hits$y), below = Inf, nx = 600,
+  near <- hits[.thin_points(hits$x, ax$trans$transform(hits$y), below = Inf, nx = 600,
                      ny_per_unit = 30), ]
   pts <- point_size * base_size / 10
 
@@ -191,7 +191,7 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
 # estimated as the median of SE x sqrt(2 f (1 - f)) over the variants that have
 # an SE, so it absorbs the sample size, the case/control balance and the
 # calibration of the test as actually run, rather than an idealised study.
-.se_unit <- function(d) {
+.typical_se_constant <- function(d) {
   ok <- is.finite(d$se) & is.finite(d$maf) & d$maf > 0
   if (!any(ok)) return(NA_real_)
   stats::median(d$se[ok] * sqrt(2 * d$maf[ok] * (1 - d$maf[ok])))

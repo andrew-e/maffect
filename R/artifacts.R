@@ -98,7 +98,7 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
 # significant locus in `d`, with `row` (the row of `d`) kept so callers can
 # mark the variant on a plot.
 .artifact_table <- function(d, threshold, window, ratio = 10, z = 3) {
-  cl <- .clump(d, -log10(threshold), window)
+  cl <- .clump_loci(d, -log10(threshold), window)
   lead <- cl$lead
   af1 <- d$af_case[lead]
   af2 <- d$af_ctrl[lead]

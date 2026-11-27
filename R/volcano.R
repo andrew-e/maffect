@@ -73,15 +73,15 @@ volcano_plot <- function(data, ..., build = c("GRCh38", "GRCh37"), threshold = 5
   if (is.data.frame(labels)) labels <- .label_table(labels, d)
 
   # The effect axis is set by the lead effects, as on manhattan()'s track.
-  cl <- .clump(d, floor_logp, window)
+  cl <- .clump_loci(d, floor_logp, window)
   lead_abs <- abs(d$beta[cl$lead[d$logp[cl$lead] >= sig]])
   top <- max(abs(d$beta))
   ax <- .effect_axis(lead_abs, top, effect_scale, max_estimate = top)
 
   # Thin the grey cloud on the axis as drawn, then work on far fewer rows.
-  # Every hit survives (.thin() only drops points below `floor_logp`), so the
+  # Every hit survives (.thin_points() only drops points below `floor_logp`), so the
   # lead variants are carried through as a flag.
-  keep <- .thin(ax$trans$transform(d$x), d$logp, below = floor_logp)
+  keep <- .thin_points(ax$trans$transform(d$x), d$logp, below = floor_logp)
   d$lead <- FALSE
   d$lead[cl$lead] <- TRUE
   d <- d[keep, ]
@@ -97,7 +97,7 @@ volcano_plot <- function(data, ..., build = c("GRCh38", "GRCh37"), threshold = 5
   d$col <- cs$values
   d$stack <- cs$stack
 
-  comp <- .y_compressor(max_logp, sig, y_compress)
+  comp <- .logp_compressor(max_logp, sig, y_compress)
   d$y <- comp$f(d$logp)
   # The cloud stays grey. Tinting it by frequency class shows each class's fan,
   # but tints calm enough not to compete with the hits can't be told apart with
@@ -111,7 +111,7 @@ volcano_plot <- function(data, ..., build = c("GRCh38", "GRCh37"), threshold = 5
 
   lab <- .locus_labels(labels, label_col, d, leads, sig, build, max_labels)
   lab$y <- comp$f(lab$logp)
-  near <- hits[.thin(ax$trans$transform(hits$x), hits$y, below = Inf, nx = 600,
+  near <- hits[.thin_points(ax$trans$transform(hits$x), hits$y, below = Inf, nx = 600,
                      ny_per_unit = 1), ]
 
   p <- ggplot2::ggplot()
@@ -121,7 +121,7 @@ volcano_plot <- function(data, ..., build = c("GRCh38", "GRCh37"), threshold = 5
     ggplot2::geom_point(data = noise, ggplot2::aes(x = .data$x, y = .data$y),
                         colour = .ink$noise, size = 0.45 * pts, stroke = 0) +
     .effect_break(ax, top, signed = TRUE, axis = "x") +
-    .p_lines(sig, sugg) +
+    .threshold_lines(sig, sugg) +
     .hit_layers(hits, cs, legend = has_maf, sig, sugg, pts) +
     .repel_labels(lab, near, base_size, nudge_y = 0.04 * ymax,
                   ylim = c(sig + 0.03 * ymax, NA)) +
@@ -131,7 +131,7 @@ volcano_plot <- function(data, ..., build = c("GRCh38", "GRCh37"), threshold = 5
       labels = function(b) .as_plotmath(.effect_labels(b, log_or)),
       expand = ggplot2::expansion(mult = 0.03)
     ) +
-    .p_axis(comp, max_logp, ymax, sig, sugg) +
+    .logp_axis(comp, max_logp, ymax, sig, sugg) +
     ggplot2::labs(x = .effect_title(signed = TRUE, log_or, allele),
                   y = expression(-log[10](italic(P)))) +
     theme_maffect(base_size = base_size) + .legend_on_top(base_size) +

@@ -49,7 +49,7 @@
     ggplot2::scale_shape_manual(
       values = c(gws = 21, suggestive = 21), limits = c("gws", "suggestive"),
       labels = parse(text = paste("italic(P) <",
-                                  vapply(10^-c(sig, sugg %||% sig), .p_plotmath, ""))),
+                                  vapply(10^-c(sig, sugg %||% sig), .p_value_plotmath, ""))),
       name = NULL,
       guide = if (!is.null(sugg)) {
         ggplot2::guide_legend(order = 2, override.aes = list(
@@ -61,8 +61,8 @@
 }
 
 # Significance lines, as in manhattan(): their P-values are named on a
-# right-hand axis (see .p_axis()).
-.p_lines <- function(sig, sugg) {
+# right-hand axis (see .logp_axis()).
+.threshold_lines <- function(sig, sugg) {
   list(
     if (!is.null(sugg)) {
       ggplot2::geom_hline(yintercept = sugg, colour = .ink$muted, linewidth = 0.25,
@@ -73,16 +73,16 @@
   )
 }
 
-# A -log10(P) axis (see .y_compressor()), with the significance lines' P-values
+# A -log10(P) axis (see .logp_compressor()), with the significance lines' P-values
 # on the right; `below` is space under 0, as a fraction of the axis.
-.p_axis <- function(comp, max_logp, ymax, sig, sugg, below = 0) {
-  yb <- .y_breaks(comp, max_logp)
+.logp_axis <- function(comp, max_logp, ymax, sig, sugg, below = 0) {
+  yb <- .logp_breaks(comp, max_logp)
   lines_at <- c(sig, sugg)
   ggplot2::scale_y_continuous(
     breaks = yb$at, labels = yb$labels, limits = c(0, ymax),
     expand = ggplot2::expansion(mult = c(below, 0)),
     sec.axis = ggplot2::dup_axis(name = NULL, breaks = lines_at,
-                                 labels = parse(text = vapply(10^-lines_at, .p_plotmath, "")))
+                                 labels = parse(text = vapply(10^-lines_at, .p_value_plotmath, "")))
   )
 }
 
@@ -107,7 +107,7 @@
     data = rep, mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label,
                                        fontface = .data$fontface),
     colour = rep$colour, size = base_size * .text_size$label / ggplot2::.pt,
-    family = .family(), min.segment.length = 0, segment.colour = .ink$muted, segment.size = 0.25,
+    family = .font_family(), min.segment.length = 0, segment.colour = .ink$muted, segment.size = 0.25,
     bg.colour = "white", bg.r = 0.12, max.overlaps = Inf, seed = 42, direction = "both", nudge_y = nudge_y,
     ylim = ylim, box.padding = 0.4, point.padding = 0.15, force = 3
   )
@@ -157,7 +157,7 @@
 }
 
 # Text as a plotmath string constant, quotes escaped.
-.pm_string <- function(x) sprintf("'%s'", gsub("'", "\\\\'", x))
+.plotmath_string <- function(x) sprintf("'%s'", gsub("'", "\\\\'", x))
 
 # Axis title for effects: |beta| or the OR of the risk allele (magnitudes), or
 # beta / OR per minor (or effect) allele (signed).

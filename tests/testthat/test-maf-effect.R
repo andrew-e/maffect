@@ -105,7 +105,7 @@ line_layer <- function(plot) {
 
 test_that("the detection boundary is the study's own typical SE at each frequency", {
   d <- boundary_gwas()
-  expect_equal(.se_unit(standardise_sumstats(d)), 0.02)
+  expect_equal(.typical_se_constant(standardise_sumstats(d)), 0.02)
   p <- effect_vs_maf(d, labels = NULL)
   ld <- line_layer(p)
   z <- stats::qnorm(1 - 5e-8 / 2) + stats::qnorm(0.8)
@@ -129,7 +129,7 @@ test_that("the boundary is named in the right-hand margin, level with its common
   sec <- p$scales$get_scales("y")$secondary.axis
   expect_equal(sec$labels, "80% power")
   z <- stats::qnorm(1 - 5e-8 / 2) + stats::qnorm(0.8)
-  expect_equal(sec$breaks, z * .se_unit(standardise_sumstats(gw)) / sqrt(2 * 0.5 * 0.5))
+  expect_equal(sec$breaks, z * .typical_se_constant(standardise_sumstats(gw)) / sqrt(2 * 0.5 * 0.5))
   # No label inside the panel, where hits could cover it.
   expect_false(any(vapply(p$layers, function(l) inherits(l$geom, "GeomText"), logical(1))))
   two <- effect_vs_maf(boundary_gwas(), power = c(0.5, 0.8), labels = NULL)

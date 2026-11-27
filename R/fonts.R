@@ -14,7 +14,7 @@
                       "Open Sans")
 
 # The family every text layer uses.
-.family <- function() getOption("maffect.family", .font_alias)
+.font_family <- function() getOption("maffect.family", .font_alias)
 
 # The first candidate installed on this system, or NULL. systemfonts always
 # returns some font, so a match is one whose family is the one asked for.

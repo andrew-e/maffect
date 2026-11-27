@@ -48,7 +48,7 @@
 
 # Return the column of `data` to use for `field`: the user's choice if given,
 # otherwise the first alias that matches (case-insensitively), otherwise NULL.
-.find_col <- function(data, field, user = NULL) {
+.find_column <- function(data, field, user = NULL) {
   nms <- names(data)
   if (!is.null(user)) {
     if (!is.character(user) || length(user) != 1L || !user %in% nms) {
@@ -65,7 +65,7 @@
   NULL
 }
 
-.norm_chr <- function(x) {
+.normalise_chr <- function(x) {
   # Work on the distinct values only: tens of millions of rows, ~25 values.
   f <- factor(x)
   lev <- toupper(sub("^chr", "", trimws(levels(f)), ignore.case = TRUE))
@@ -103,12 +103,12 @@
   todo <- which(is.na(i))
   if (length(todo) && all(c("chr", "pos") %in% names(tab))) {
     pos <- as.numeric(tab$pos[todo])
-    key_t <- paste(.norm_chr(tab$chr[todo]), pos)
+    key_t <- paste(.normalise_chr(tab$chr[todo]), pos)
     cand <- which(d$pos %in% pos)
     key_d <- paste(d$chr[cand], d$pos[cand])
     j <- cand[match(key_t, key_d)]
     if (unique_pos) {
-      all_t <- paste(.norm_chr(tab$chr), as.numeric(tab$pos))
+      all_t <- paste(.normalise_chr(tab$chr), as.numeric(tab$pos))
       j[key_t %in% key_d[duplicated(key_d)] | key_t %in% all_t[duplicated(all_t)]] <- NA
     }
     i[todo] <- j
@@ -214,28 +214,28 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
   }
 
   col <- list(
-    chr = .find_col(data, "chr", chr),
-    pos = .find_col(data, "pos", pos),
-    p = .find_col(data, "p", p),
-    log10p = .find_col(data, "log10p", log10p),
-    beta = .find_col(data, "beta", beta),
-    or = .find_col(data, "or", or),
-    se = .find_col(data, "se", se),
-    maf = .find_col(data, "maf", maf),
-    eaf = .find_col(data, "eaf", eaf),
-    snp = .find_col(data, "snp", snp)
+    chr = .find_column(data, "chr", chr),
+    pos = .find_column(data, "pos", pos),
+    p = .find_column(data, "p", p),
+    log10p = .find_column(data, "log10p", log10p),
+    beta = .find_column(data, "beta", beta),
+    or = .find_column(data, "or", or),
+    se = .find_column(data, "se", se),
+    maf = .find_column(data, "maf", maf),
+    eaf = .find_column(data, "eaf", eaf),
+    snp = .find_column(data, "snp", snp)
   )
   if (alleles || !is.null(ea) || !is.null(oa)) {
     saige <- "af_allele2" %in% tolower(names(data))
     find_allele <- function(field, user) {
-      if (is.null(user) && saige) NULL else .find_col(data, field, user)
+      if (is.null(user) && saige) NULL else .find_column(data, field, user)
     }
     col$ea <- find_allele("ea", ea)
     col$oa <- find_allele("oa", oa)
   }
   if (ccafs) {
-    col$af_case <- .find_col(data, "af_case", NULL)
-    col$af_ctrl <- .find_col(data, "af_ctrl", NULL)
+    col$af_case <- .find_column(data, "af_case", NULL)
+    col$af_ctrl <- .find_column(data, "af_ctrl", NULL)
     # Both or neither: one frequency alone cannot be checked against anything.
     if (is.null(col$af_case) || is.null(col$af_ctrl)) {
       col$af_case <- col$af_ctrl <- NULL
@@ -263,7 +263,7 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
   num <- function(name) if (is.null(name)) rep(NA_real_, n) else as.numeric(data[[name]])
 
   out <- data.frame(
-    chr = .norm_chr(data[[col$chr]]),
+    chr = .normalise_chr(data[[col$chr]]),
     pos = num(col$pos),
     stringsAsFactors = FALSE
   )

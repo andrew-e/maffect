@@ -151,7 +151,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   for (k in seq_along(panels)) {
     last <- k == length(panels)
     top <- if (k == 1) 6 else if (k == 2 && !is.null(track)) 8 else 2
-    panels[[k]] <- panels[[k]] + .region_x(reg, axis = last) +
+    panels[[k]] <- panels[[k]] + .region_x_scale(reg, axis = last) +
       (if (k == 1 && !is.null(track)) .ground_rule()) +
       ggplot2::theme(plot.margin = ggplot2::margin(top, 10, if (last) 4 else 0, 6))
   }
@@ -167,7 +167,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     m <- regmatches(snp, regexec("^(chr)?([0-9]{1,2}|X|Y|XY|MT)[:_]([0-9]+)$", snp,
                                  ignore.case = TRUE))[[1]]
     i <- if (length(m)) {
-      at <- which(d$chr == .norm_chr(m[3]) & d$pos == as.numeric(m[4]))
+      at <- which(d$chr == .normalise_chr(m[3]) & d$pos == as.numeric(m[4]))
       at[which.max(d$logp[at])]
     } else if ("snp" %in% names(attr(d, "columns"))) {
       match(snp, d$snp)
@@ -179,13 +179,13 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     g <- gene_table %||% .gene_table(build)
     g <- g[toupper(g$gene) == toupper(gene), , drop = FALSE]
     if (!nrow(g)) stop("Gene ", gene, " is not in the ", build, " gene table.", call. = FALSE)
-    return(list(chr = .norm_chr(g$chr[1]), start = g$start[1] - flank, end = g$end[1] + flank))
+    return(list(chr = .normalise_chr(g$chr[1]), start = g$start[1] - flank, end = g$end[1] + flank))
   }
   if (!is.null(chr) || !is.null(start) || !is.null(end)) {
     if (is.null(chr) || is.null(start) || is.null(end) || start >= end) {
       stop("Give `chr`, `start` and `end` together, with `start` < `end`.", call. = FALSE)
     }
-    return(list(chr = .norm_chr(chr), start = start, end = end))
+    return(list(chr = .normalise_chr(chr), start = start, end = end))
   }
   i <- which.max(d$logp)
   list(chr = d$chr[i], start = d$pos[i] - flank, end = d$pos[i] + flank, lead = i)
@@ -258,7 +258,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   if (!is.null(col("snp_a"))) {
     keep <- as.character(col("snp_a")) %in% lead_id
     if (!is.null(col("bp_a")) && !is.null(col("chr_a"))) {
-      keep <- keep | (.norm_chr(col("chr_a")) == lead_chr & as.numeric(col("bp_a")) == lead_pos)
+      keep <- keep | (.normalise_chr(col("chr_a")) == lead_chr & as.numeric(col("bp_a")) == lead_pos)
     }
     keep[is.na(keep)] <- FALSE
     if (!any(keep)) {
@@ -290,7 +290,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
             paste0(">= ", num(breaks[n])))
   cls <- cut(r2, c(-Inf, breaks, Inf), labels = labs, right = FALSE)
   if (has_maf && is.finite(lead_maf)) {
-    capped <- is.na(r2) & is.finite(maf) & .r_max(maf, lead_maf)^2 < breaks[1]
+    capped <- is.na(r2) & is.finite(maf) & .max_ld_r(maf, lead_maf)^2 < breaks[1]
     cls[capped] <- labs[1]
   }
   cls <- factor(cls, levels = c(labs, "No LD data"))
@@ -362,7 +362,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   )
 }
 
-.region_x <- function(reg, axis) {
+.region_x_scale <- function(reg, axis) {
   list(
     ggplot2::scale_x_continuous(limits = c(reg$start, reg$end), expand = ggplot2::expansion(0),
                                 labels = function(b) format(b / 1e6, trim = TRUE)),
@@ -423,12 +423,12 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
 .region_main <- function(r, ldc, reg, sig, sugg, floor_logp, lead_id, has_maf, maf_breaks,
                          base_size, pts, floor_gap = 0) {
   max_logp <- max(r$logp)
-  comp <- .y_compressor(max_logp, sig)
+  comp <- .logp_compressor(max_logp, sig)
   y <- comp$f(r$logp)
   ymax <- max(comp$f(max_logp) * 1.12, sig * 1.05)
   p <- ggplot2::ggplot()
   if (!is.null(comp$at)) p <- p + .axis_break(comp$at, ymax)
-  p <- p + .p_lines(sig, sugg) +
+  p <- p + .threshold_lines(sig, sugg) +
     if (is.null(ldc)) {
       .maf_points(r, y, sig, sugg, floor_logp, has_maf, maf_breaks, pts, legend = TRUE)
     } else {
@@ -439,7 +439,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
                     colour = .ink$primary)
   near <- data.frame(x = r$pos[r$hit], y = y[r$hit])
   p + .repel_labels(lab, near, base_size, nudge_y = 0.06 * ymax) +
-    .p_axis(comp, max_logp, ymax, sig, sugg, below = floor_gap) +
+    .logp_axis(comp, max_logp, ymax, sig, sugg, below = floor_gap) +
     ggplot2::labs(y = expression(-log[10](italic(P)))) +
     theme_maffect(base_size = base_size) +
     ggplot2::theme(
@@ -467,7 +467,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     k <- which(on & r$class == cl)
     if (!length(k)) next
     k <- k[which.max(r$logp[k])]
-    bound <- if (!is.null(r2) && is.finite(r2[k])) sqrt(r2[k]) else .r_max(r$maf[k], r$maf[li])
+    bound <- if (!is.null(r2) && is.finite(r2[k])) sqrt(r2[k]) else .max_ld_r(r$maf[k], r$maf[li])
     if (isTRUE(z[k] > bound * z[li] + 2)) ci <- c(ci, k)
   }
   shown <- r[on, ]
@@ -532,18 +532,18 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     # nearest the lead first, so the lead's gene always keeps its name).
     ggplot2::geom_text(data = shown, ggplot2::aes(x = .data$label_x, y = -.data$row - 0.42,
                                                   label = .data$gene, hjust = .data$hjust),
-                       colour = ink, fontface = "italic", check_overlap = TRUE, family = .family(),
+                       colour = ink, fontface = "italic", check_overlap = TRUE, family = .font_family(),
                        size = base_size * .text_size$note / ggplot2::.pt)
   if (!nrow(g)) {
     p <- p + ggplot2::annotate("text", x = (reg$start + reg$end) / 2, y = -1, colour = .ink$muted,
-                               label = "No protein-coding genes", family = .family(),
+                               label = "No protein-coding genes", family = .font_family(),
                                size = base_size * .text_size$note / ggplot2::.pt)
   }
   hidden <- sum(is.na(g$row))
   if (hidden) {
     p <- p + ggplot2::annotate("text", x = reg$end, y = -n_rows - 0.42, hjust = 1, vjust = 0.5,
                                colour = .ink$muted, label = paste0("+", hidden, " genes"),
-                               family = .family(), size = base_size * .text_size$note / ggplot2::.pt)
+                               family = .font_family(), size = base_size * .text_size$note / ggplot2::.pt)
   }
   p <- p +
     ggplot2::scale_y_continuous(limits = c(-n_rows - 0.75, -0.6), expand = ggplot2::expansion(0)) +

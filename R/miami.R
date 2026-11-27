@@ -96,7 +96,7 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
     d[[k]]$x <- .genome_x(d[[k]]$chr, d[[k]]$pos, layout)
     # A table of labels can name any variant, so it is matched before thinning.
     half_labels[[k]] <- if (is.data.frame(labels)) .label_table(labels, d[[k]], warn = FALSE) else labels
-    d[[k]] <- d[[k]][.thin(d[[k]]$x, d[[k]]$logp, below = floor_logp), ]
+    d[[k]] <- d[[k]][.thin_points(d[[k]]$x, d[[k]]$logp, below = floor_logp), ]
   }
 
   # One palette for both halves: classes, an "Unknown" class and the range of a
@@ -114,7 +114,7 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
                              label_suggestive, build, max_labels)
     d[[k]] <- loc[[k]]$d
   }
-  comp <- .y_compressor(max_logp, sig, y_compress)
+  comp <- .logp_compressor(max_logp, sig, y_compress)
 
   has_effects <- effects != "none"
   if (has_effects) {
@@ -145,9 +145,9 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
                        label_angle, base_size, point_size, x_axis = FALSE, floor_gap = 0.03,
                        down = TRUE, legend = !legend_top)
   # The chromosome names run between the two halves.
-  upper <- upper + .half_names(NULL, NULL, base_size) + ggplot2::labs(x = NULL) +
+  upper <- upper + .miami_half_titles(NULL, NULL, base_size) + ggplot2::labs(x = NULL) +
     ggplot2::theme(plot.margin = ggplot2::margin(6, 10, 0, 6))
-  lower <- lower + .half_names(NULL, names[2], base_size) +
+  lower <- lower + .miami_half_titles(NULL, names[2], base_size) +
     ggplot2::theme(plot.margin = ggplot2::margin(2, 10, if (has_effects) 0 else 4, 6))
   # The legend is collected above the figure, so that nothing comes between
   # the name of the upper half and its panel; the two halves share one
@@ -172,7 +172,7 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
                          log_or = identical(attr(d[[1]], "effect_scale"), "log_or"),
                          allele = NULL, down = FALSE, base_size = base_size,
                          point_size = point_size) +
-    .half_names(names[1], names[2], base_size) + ggplot2::labs(x = NULL) +
+    .miami_half_titles(names[1], names[2], base_size) + ggplot2::labs(x = NULL) +
     ggplot2::theme(axis.text.x = ggplot2::element_blank(),
                    plot.margin = ggplot2::margin(10, 10, 4, 6))
   # A bold rule separates the two mirrored plots: -log10(P) above, |beta|
@@ -191,9 +191,9 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
 # Each half of a Miami panel is named in the margin, top left for the upper
 # half and bottom left for the lower one (a caption): inside the panel a name
 # would collide with towers and their labels. The upper -log10(P) panel is
-# named by its top x-axis title instead (see .x_scale()), which, unlike a
+# named by its top x-axis title instead (see .genome_x_scale()), which, unlike a
 # title, sits below the legend, right against its panel.
-.half_names <- function(upper, lower, base_size) {
+.miami_half_titles <- function(upper, lower, base_size) {
   style <- ggplot2::element_text(colour = .ink$primary, face = "bold", hjust = 0,
                                  size = base_size * .text_size$legend,
                                  margin = ggplot2::margin(2, 0, 2, 0))

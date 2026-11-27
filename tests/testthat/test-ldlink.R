@@ -29,12 +29,12 @@ test_that("LDlink errors become R errors", {
 })
 
 test_that("variants are given to LDlink as rsIDs or chr:pos", {
-  expect_equal(.ldlink_var("RS7412"), "rs7412")
-  expect_equal(.ldlink_var("19:44908822"), "chr19:44908822")
-  expect_equal(.ldlink_var("19:44908822:C:T"), "chr19:44908822")
-  expect_equal(.ldlink_var("chr23:100"), "chrX:100")
-  expect_error(.ldlink_var("Y:100"), "no LD")
-  expect_error(.ldlink_var("APOE"), "rsID")
+  expect_equal(.ldlink_variant_id("RS7412"), "rs7412")
+  expect_equal(.ldlink_variant_id("19:44908822"), "chr19:44908822")
+  expect_equal(.ldlink_variant_id("19:44908822:C:T"), "chr19:44908822")
+  expect_equal(.ldlink_variant_id("chr23:100"), "chrX:100")
+  expect_error(.ldlink_variant_id("Y:100"), "no LD")
+  expect_error(.ldlink_variant_id("APOE"), "rsID")
 })
 
 test_that("a busy or failing service is retried with backoff, and the token never shows", {

@@ -149,8 +149,8 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
   }, 0)
 
   max_logp <- max(lp)
-  comp <- .y_compressor(max_logp, sig, y_compress)
-  keep <- .thin(expected, lp, below = sig, group = g)
+  comp <- .logp_compressor(max_logp, sig, y_compress)
+  keep <- .thin_points(expected, lp, below = sig, group = g)
   pd <- data.frame(x = expected[keep], y = comp$f(lp[keep]),
                    cls = factor(levels(cls)[g[keep]], levels(cls)), g = g[keep])
   # Rarest drawn last (on top); unknown frequency first (underneath).
@@ -167,7 +167,7 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
   diagonal <- data.frame(x = seq(0, xmax, length.out = 200))
   diagonal$y <- comp$f(diagonal$x)
   ymax <- max(comp$f(max_logp), comp$f(sig), xmax) * 1.06
-  yb <- .y_breaks(comp, max_logp)
+  yb <- .logp_breaks(comp, max_logp)
   pts <- point_size * base_size / 10
 
   fmt <- function(v) formatC(v, format = "f", digits = 3)
@@ -184,7 +184,7 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
   if (facet) {
     strip <- vapply(present, function(l) {
       j <- match(l, levels(cls))
-      paste0(.pm_string(l), if (show_lam[j]) paste0(" ~~~ lambda == '", fmt(lam_k[j]), "'"))
+      paste0(.plotmath_string(l), if (show_lam[j]) paste0(" ~~~ lambda == '", fmt(lam_k[j]), "'"))
     }, "")
     pd$strip <- factor(strip[as.character(pd$cls)], levels = unname(strip))
     bands$strip <- factor(strip[as.character(bands$cls)], levels = unname(strip))
@@ -219,7 +219,7 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
     p <- p + ggplot2::annotate("text", x = 0, y = ymax, hjust = 0, vjust = 1, parse = TRUE,
                                label = sprintf("lambda[GC] == '%s'", fmt(lam)),
                                size = base_size * .text_size$legend / ggplot2::.pt, colour = .ink$primary,
-                               family = .family())
+                               family = .font_family())
   }
   p +
     ggplot2::scale_x_continuous(limits = c(0, xmax * 1.02), expand = ggplot2::expansion(0)) +
@@ -227,7 +227,7 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
       breaks = yb$at, labels = yb$labels, limits = c(0, ymax),
       expand = ggplot2::expansion(0),
       sec.axis = ggplot2::dup_axis(name = NULL, breaks = sig,
-                                   labels = parse(text = .p_plotmath(threshold)))
+                                   labels = parse(text = .p_value_plotmath(threshold)))
     ) +
     ggplot2::labs(x = expression(Expected ~ -log[10](italic(P))),
                   y = expression(Observed ~ -log[10](italic(P)))) +

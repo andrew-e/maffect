@@ -154,10 +154,10 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
 }
 
 .forest_empty <- function(threshold, log_or, allele, base_size) {
-  p_txt <- parse(text = paste("italic(P) <", .p_plotmath(threshold)))[[1]]
+  p_txt <- parse(text = paste("italic(P) <", .p_value_plotmath(threshold)))[[1]]
   message("No loci reach P < ", format(threshold), "; the forest plot is empty.")
   ggplot2::ggplot() +
-    ggplot2::annotate("text", x = 0, y = 0, colour = .ink$muted, family = .family(),
+    ggplot2::annotate("text", x = 0, y = 0, colour = .ink$muted, family = .font_family(),
                       size = base_size * .text_size$legend / ggplot2::.pt,
                       label = deparse(bquote("No loci reach" ~ .(p_txt))), parse = TRUE) +
     ggplot2::labs(x = .effect_title(signed = TRUE, log_or, allele), y = NULL) +
@@ -172,8 +172,8 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
 # IDs are shortened to chr:pos: the alleles would make them half the width of
 # a single-column figure.
 .forest_row_labels <- function(gene, snp) {
-  list(left = ifelse(is.na(gene), .pm_string(snp), sprintf("italic(%s)", .pm_string(gene))),
-       right = ifelse(is.na(gene), "''", .pm_string(.short_id(snp))))
+  list(left = ifelse(is.na(gene), .plotmath_string(snp), sprintf("italic(%s)", .plotmath_string(gene))),
+       right = ifelse(is.na(gene), "''", .plotmath_string(.short_variant_id(snp))))
 }
 
 # The right-hand axis of variant IDs, when any row has a gene on the left.
@@ -227,7 +227,7 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
   })
   pool <- rbind(loci[[1]], loci[[2]])
   if (!nrow(pool)) return(.forest_empty(threshold, log_or, allele, base_size))
-  cl <- .clump(pool, sig, window)
+  cl <- .clump_loci(pool, sig, window)
   reps <- pool[cl$lead, ]   # most significant first
   if (nrow(reps) > max_loci) {
     message("Showing the ", max_loci, " most significant of ", nrow(reps),
@@ -277,7 +277,7 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
   n <- nrow(reps)
   bands <- seq_len(n)[seq_len(n) %% 2 == 0]
   shapes <- stats::setNames(c(21, 23), names)
-  p_txt <- parse(text = paste("italic(P) >=", .p_plotmath(threshold)))[[1]]
+  p_txt <- parse(text = paste("italic(P) >=", .p_value_plotmath(threshold)))[[1]]
 
   ggplot2::ggplot(est, ggplot2::aes(y = .data$y)) +
     ggplot2::annotate("rect", xmin = -Inf, xmax = Inf, ymin = bands - 0.5, ymax = bands + 0.5,
@@ -357,6 +357,6 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
   est
 }
 
-.short_id <- function(x) {
+.short_variant_id <- function(x) {
   sub("^((chr)?[0-9XYMT]+[:_][0-9]+)[:_][^:_]+[:_][^:_]+$", "\\1", x, ignore.case = TRUE)
 }

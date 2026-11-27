@@ -50,7 +50,7 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
   if (!is.numeric(window) || length(window) != 1L || window < 0 || window > 1e6) {
     stop("`window` must be between 0 and 1,000,000 base pairs.", call. = FALSE)
   }
-  var <- .ldlink_var(snp)
+  var <- .ldlink_variant_id(snp)
   window <- as.integer(ceiling(window))
   pop <- toupper(pop)
   key <- paste(var, paste(pop, collapse = "+"), build, sep = "|")
@@ -88,7 +88,7 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
 .ld_cache <- new.env(parent = emptyenv())
 
 # The variant as LDlink wants it: an rsID, or "chrN:pos".
-.ldlink_var <- function(snp) {
+.ldlink_variant_id <- function(snp) {
   snp <- trimws(as.character(snp))
   if (length(snp) != 1L || is.na(snp)) stop("`snp` must be one variant.", call. = FALSE)
   if (grepl("^rs[0-9]+$", snp, ignore.case = TRUE)) return(tolower(snp))
@@ -98,7 +98,7 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
     stop("`snp` must be an rsID (\"rs7412\") or a position (\"19:44908822\"), not \"",
          snp, "\".", call. = FALSE)
   }
-  chr <- .norm_chr(m[3])
+  chr <- .normalise_chr(m[3])
   if (!chr %in% c(as.character(1:22), "X")) {
     stop("LDlink has no LD for chromosome ", chr, ".", call. = FALSE)
   }
@@ -180,7 +180,7 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
   }
   coord <- sub("^chr", "", d$Coord, ignore.case = TRUE)
   col <- function(nm, na) if (nm %in% names(d)) d[[nm]] else rep(na, nrow(d))
-  data.frame(chr = .norm_chr(sub(":.*$", "", coord)),
+  data.frame(chr = .normalise_chr(sub(":.*$", "", coord)),
              pos = as.numeric(sub("^.*:", "", coord)),
              snp = as.character(col("RS_Number", NA_character_)),
              alleles = as.character(col("Alleles", NA_character_)),

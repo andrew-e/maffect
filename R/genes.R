@@ -25,7 +25,7 @@
 # custom table (columns chr, start, end, gene and optionally strand).
 .genes_in_window <- function(chr, start, end, build, genes = NULL) {
   g <- genes %||% .gene_table(build)
-  g <- g[.norm_chr(g$chr) == chr & g$end >= start & g$start <= end, , drop = FALSE]
+  g <- g[.normalise_chr(g$chr) == chr & g$end >= start & g$start <= end, , drop = FALSE]
   data.frame(gene = as.character(g$gene), start = as.numeric(g$start), end = as.numeric(g$end),
              strand = if (is.null(g$strand)) rep("+", nrow(g)) else as.character(g$strand),
              stringsAsFactors = FALSE)
@@ -94,8 +94,8 @@ nearest_gene <- function(chr, pos, build = c("GRCh38", "GRCh37"), genes = NULL,
                          max_distance = Inf) {
   build <- match.arg(build)
   if (is.null(genes)) genes <- .gene_table(build)
-  chr <- .norm_chr(chr)
-  g_chr <- .norm_chr(genes$chr)
+  chr <- .normalise_chr(chr)
+  g_chr <- .normalise_chr(genes$chr)
   strand <- if (is.null(genes$strand)) rep("+", nrow(genes)) else genes$strand
   tss <- ifelse(strand == "-", genes$end, genes$start)
   n <- max(length(chr), length(pos))

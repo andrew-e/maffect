@@ -30,7 +30,7 @@ find_loci <- function(data, threshold = 5e-8, window = 5e5,
                       build = c("GRCh38", "GRCh37"), ...) {
   build <- match.arg(build)
   d <- .standardise(data, ..., ids = FALSE)
-  cl <- .clump(d, -log10(threshold), window)
+  cl <- .clump_loci(d, -log10(threshold), window)
   cols <- c("chr", "pos", "snp", "logp", "beta", "se", "maf")
   n <- length(cl$lead)
   out <- data.frame(locus = seq_len(n), d[cl$lead, cols, drop = FALSE],

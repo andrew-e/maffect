@@ -25,7 +25,7 @@
 # points below `below` (in -log10 P) are thinned: the noise floor of a GWAS is
 # millions of points that render as a solid band, and keeping one per cell of a
 # fine grid changes nothing visible while making plotting fast.
-.thin <- function(x, logp, below, nx = 3000, ny_per_unit = 40, group = NULL) {
+.thin_points <- function(x, logp, below, nx = 3000, ny_per_unit = 40, group = NULL) {
   low <- logp < below
   rng <- range(x)
   xb <- floor((x - rng[1]) / max(diff(rng), 1) * nx)
@@ -44,7 +44,7 @@
 # automatic break is only made once the data clear about twice `at`: a break
 # for a locus barely past the line (a regional plot whose lead is at 23) is
 # clutter for almost no gain.
-.y_compressor <- function(max_logp, sig, y_compress = "auto", per_decade = 0.15) {
+.logp_compressor <- function(max_logp, sig, y_compress = "auto", per_decade = 0.15) {
   at <- if (is.null(y_compress) || isFALSE(y_compress)) {
     NULL
   } else if (is.numeric(y_compress)) {
@@ -70,15 +70,15 @@
 # By default the break sits at about 2.5 times the significance line (20 for
 # P = 5e-8), keeping the threshold region large.
 .auto_compress_at <- function(sig) {
-  .nice_ceiling(max(15, 2.5 * sig))
+  .round_up_to_step(max(15, 2.5 * sig))
 }
 
-.nice_ceiling <- function(x) {
+.round_up_to_step <- function(x) {
   step <- if (x <= 20) 5 else if (x <= 100) 10 else if (x <= 500) 50 else 100
   ceiling(x / step) * step
 }
 
-.y_breaks <- function(comp, max_logp) {
+.logp_breaks <- function(comp, max_logp) {
   if (is.null(comp$at)) {
     b <- scales::breaks_extended(n = 5)(c(0, max_logp))
     b <- b[b >= 0 & b <= max_logp * 1.1]
@@ -167,7 +167,7 @@
   linear <- list(trans = scales::transform_identity(), at = NULL, scale = "linear")
   if (scale == "sqrt") return(list(trans = .signed_sqrt(), at = NULL, scale = "sqrt"))
   if (scale == "linear" || !length(lead_abs)) return(linear)
-  at <- .nice_up(3 * stats::median(lead_abs))
+  at <- .round_up_to_nice(3 * stats::median(lead_abs))
   # Break for outlying estimates only; wide intervals alone don't count.
   if (!is.finite(at) || max_estimate <= 2 * at) return(linear)
   decades <- log10(top / at)
@@ -176,7 +176,7 @@
   list(trans = .broken_log_transform(at, k), at = at, scale = "broken")
 }
 
-.nice_up <- function(x) {
+.round_up_to_nice <- function(x) {
   nice <- c(1, 2, 3, 5) * rep(10^(-5:4), each = 4)
   min(nice[nice >= x])
 }

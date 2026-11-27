@@ -71,62 +71,77 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
   effects <- match.arg(effects)
   label_col <- if (is.character(labels) && length(labels) == 1L &&
                    !labels %in% c("nearest_gene", "snp")) labels
-  sig <- -log10(threshold)
+  sig_logp <- -log10(threshold)
   if (!is.null(suggestive) && suggestive <= threshold) {
     stop("`suggestive` must be a larger P-value than `threshold`.", call. = FALSE)
   }
-  sugg <- if (!is.null(suggestive)) -log10(suggestive)
-  floor_logp <- sugg %||% sig
+  suggestive_logp <- if (!is.null(suggestive)) -log10(suggestive)
+  floor_logp <- suggestive_logp %||% sig_logp
 
-  d <- list(.standardise(top, ..., keep = label_col, ids = FALSE),
-            .standardise(bottom, ..., keep = label_col, ids = FALSE))
+  # The two standardised GWAS, upper half then lower half.
+  sumstats <- list(.standardise(top, ..., keep = label_col, ids = FALSE),
+                   .standardise(bottom, ..., keep = label_col, ids = FALSE))
   # One genome axis for both, so that a locus sits at the same x in each half
   # even when one GWAS lacks a chromosome.
-  layout <- .genome_layout(data.frame(chr = c(d[[1]]$chr, d[[2]]$chr),
-                                      pos = c(d[[1]]$pos, d[[2]]$pos)))
-  max_logp <- max(d[[1]]$logp, d[[2]]$logp)
+  layout <- .genome_layout(data.frame(chr = c(sumstats[[1]]$chr, sumstats[[2]]$chr),
+                                      pos = c(sumstats[[1]]$pos, sumstats[[2]]$pos)))
+  max_logp <- max(sumstats[[1]]$logp, sumstats[[2]]$logp)
   if (is.data.frame(labels)) {
-    found <- !is.na(.match_variants(labels, d[[1]])) | !is.na(.match_variants(labels, d[[2]]))
+    found <- !is.na(.match_variants(labels, sumstats[[1]])) |
+      !is.na(.match_variants(labels, sumstats[[2]]))
     if (!all(found)) {
       warning(sum(!found), " labelled variant(s) not found in either GWAS.", call. = FALSE)
     }
   }
   half_labels <- vector("list", 2L)
-  for (k in 1:2) {
-    d[[k]]$x <- .genome_x(d[[k]]$chr, d[[k]]$pos, layout)
+  for (half in 1:2) {
+    sumstats[[half]]$x <- .genome_x(sumstats[[half]]$chr, sumstats[[half]]$pos, layout)
     # A table of labels can name any variant, so it is matched before thinning.
-    half_labels[[k]] <- if (is.data.frame(labels)) .label_table(labels, d[[k]], warn = FALSE) else labels
-    d[[k]] <- d[[k]][.thin_points(d[[k]]$x, d[[k]]$logp, below = floor_logp), ]
+    half_labels[[half]] <- if (is.data.frame(labels)) {
+      .label_table(labels, sumstats[[half]], warn = FALSE)
+    } else labels
+    sumstats[[half]] <- sumstats[[half]][.thin_points(sumstats[[half]]$x, sumstats[[half]]$logp,
+                                                      below = floor_logp), ]
   }
 
   # One palette for both halves: classes, an "Unknown" class and the range of a
   # continuous scale are set by the two GWAS together.
-  has_maf <- isTRUE(attr(d[[1]], "has_maf")) || isTRUE(attr(d[[2]], "has_maf"))
-  n1 <- nrow(d[[1]])
-  both <- data.frame(maf = c(d[[1]]$maf, d[[2]]$maf), logp = c(d[[1]]$logp, d[[2]]$logp))
-  cset <- .colour_setup(both, has_maf, maf_scale, maf_breaks, colours, floor_logp)
-  cs <- cset$cs
-  loc <- vector("list", 2L)
-  for (k in 1:2) {
-    rows <- if (k == 1) seq_len(n1) else n1 + seq_len(nrow(d[[2]]))
-    for (v in c("class", "col", "stack")) d[[k]][[v]] <- cset[[v]][rows]
-    loc[[k]] <- .locus_setup(d[[k]], floor_logp, sig, window, half_labels[[k]], label_col,
-                             label_suggestive, build, max_labels)
-    d[[k]] <- loc[[k]]$d
+  has_maf <- isTRUE(attr(sumstats[[1]], "has_maf")) || isTRUE(attr(sumstats[[2]], "has_maf"))
+  n_upper <- nrow(sumstats[[1]])
+  both_halves <- data.frame(maf = c(sumstats[[1]]$maf, sumstats[[2]]$maf),
+                            logp = c(sumstats[[1]]$logp, sumstats[[2]]$logp))
+  colour_setup <- .colour_setup(both_halves, has_maf, maf_scale, maf_breaks, colours, floor_logp)
+  colour_spec <- colour_setup$cs
+  locus_info <- vector("list", 2L)
+  for (half in 1:2) {
+    half_rows <- if (half == 1) seq_len(n_upper) else n_upper + seq_len(nrow(sumstats[[2]]))
+    for (column in c("class", "col", "stack")) {
+      sumstats[[half]][[column]] <- colour_setup[[column]][half_rows]
+    }
+    locus_info[[half]] <- .locus_setup(sumstats[[half]], floor_logp, sig_logp, window,
+                                       half_labels[[half]], label_col, label_suggestive, build,
+                                       max_labels)
+    sumstats[[half]] <- locus_info[[half]]$d
   }
-  comp <- .logp_compressor(max_logp, sig, y_compress)
+  logp_compression <- .logp_compressor(max_logp, sig_logp, y_compress)
 
   has_effects <- effects != "none"
   if (has_effects) {
-    eff_ok <- vapply(d, function(x) isTRUE(attr(x, "has_effect")), logical(1))
-    scales <- vapply(d, function(x) attr(x, "effect_scale") %||% "beta", "")
-    on_track <- vapply(loc, function(l) any(l$strong_locus | (track_suggestive & !is.null(sugg))),
-                       logical(1))
-    if (!all(eff_ok)) {
+    has_effect_columns <- vapply(sumstats, function(half_sumstats) {
+      isTRUE(attr(half_sumstats, "has_effect"))
+    }, logical(1))
+    effect_scales <- vapply(sumstats, function(half_sumstats) {
+      attr(half_sumstats, "effect_scale") %||% "beta"
+    }, "")
+    on_track <- vapply(locus_info, function(half_loci) {
+      any(half_loci$strong_locus | (track_suggestive & !is.null(suggestive_logp)))
+    }, logical(1))
+    if (!all(has_effect_columns)) {
       message("No effect size and standard error columns found in ",
-              paste(names[!eff_ok], collapse = " or "), "; drawing without the effect track.")
+              paste(names[!has_effect_columns], collapse = " or "),
+              "; drawing without the effect track.")
       has_effects <- FALSE
-    } else if (scales[1] != scales[2]) {
+    } else if (effect_scales[1] != effect_scales[2]) {
       message("One GWAS reports odds ratios and the other betas, which can't share an axis; ",
               "drawing without the effect track.")
       has_effects <- FALSE
@@ -136,12 +151,15 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
   }
 
   # The legend goes with the upper half, unless only the lower half has hits.
-  hits_in <- vapply(d, function(x) any(x$logp >= floor_logp), logical(1))
+  hits_in <- vapply(sumstats, function(half_sumstats) any(half_sumstats$logp >= floor_logp),
+                    logical(1))
   legend_top <- hits_in[1] || !hits_in[2]
-  upper <- .main_panel(d[[1]], max_logp, layout, comp, sig, sugg, loc[[1]]$lab, cs, has_maf,
+  upper <- .main_panel(sumstats[[1]], max_logp, layout, logp_compression, sig_logp,
+                       suggestive_logp, locus_info[[1]]$lab, colour_spec, has_maf,
                        label_angle, base_size, point_size, x_axis = TRUE, floor_gap = 0.03,
                        legend = legend_top, top_title = names[1])
-  lower <- .main_panel(d[[2]], max_logp, layout, comp, sig, sugg, loc[[2]]$lab, cs, has_maf,
+  lower <- .main_panel(sumstats[[2]], max_logp, layout, logp_compression, sig_logp,
+                       suggestive_logp, locus_info[[2]]$lab, colour_spec, has_maf,
                        label_angle, base_size, point_size, x_axis = FALSE, floor_gap = 0.03,
                        down = TRUE, legend = !legend_top)
   # The chromosome names run between the two halves.
@@ -158,18 +176,19 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
              patchwork::plot_annotation(theme = theme_maffect(base_size = base_size)))
   }
 
-  tr <- lapply(1:2, function(k) {
-    .track_setup(d[[k]], loc[[k]]$cl, sig, floor_logp, window, allelic_series && has_maf,
-                 track_suggestive, track_variants)
+  track_data <- lapply(1:2, function(half) {
+    .track_setup(sumstats[[half]], locus_info[[half]]$cl, sig_logp, floor_logp, window,
+                 allelic_series && has_maf, track_suggestive, track_variants)
   })
-  eff <- rbind(cbind(tr[[1]]$eff, side = rep(1, nrow(tr[[1]]$eff))),
-               cbind(tr[[2]]$eff, side = rep(-1, nrow(tr[[2]]$eff))))
+  track_leads <- rbind(cbind(track_data[[1]]$eff, side = rep(1, nrow(track_data[[1]]$eff))),
+                       cbind(track_data[[2]]$eff, side = rep(-1, nrow(track_data[[2]]$eff))))
   cloud <- if (track_variants == "all") {
-    rbind(cbind(tr[[1]]$cloud, side = rep(1, nrow(tr[[1]]$cloud))),
-          cbind(tr[[2]]$cloud, side = rep(-1, nrow(tr[[2]]$cloud))))
+    rbind(cbind(track_data[[1]]$cloud, side = rep(1, nrow(track_data[[1]]$cloud))),
+          cbind(track_data[[2]]$cloud, side = rep(-1, nrow(track_data[[2]]$cloud))))
   }
-  track <- .effect_panel(eff, cloud, layout, cs, mode = "mirror", scale = effect_scale,
-                         log_or = identical(attr(d[[1]], "effect_scale"), "log_or"),
+  track <- .effect_panel(track_leads, cloud, layout, colour_spec, mode = "mirror",
+                         scale = effect_scale,
+                         log_or = identical(attr(sumstats[[1]], "effect_scale"), "log_or"),
                          allele = NULL, down = FALSE, base_size = base_size,
                          point_size = point_size) +
     .miami_half_titles(names[1], names[2], base_size) + ggplot2::labs(x = NULL) +
@@ -181,9 +200,9 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
     ggplot2::geom_hline(yintercept = 0, colour = .ink$secondary, linewidth = .ground_width) +
     ggplot2::scale_x_continuous(limits = c(0, 1), expand = ggplot2::expansion(0)) +
     ggplot2::theme_void() + ggplot2::theme(plot.margin = ggplot2::margin(4, 10, 4, 6))
-  h <- (1 - track_height) / 2
+  half_height <- (1 - track_height) / 2
   patchwork::wrap_plots(upper, lower, rule, track, ncol = 1,
-                        heights = c(h, h, 0.01, track_height),
+                        heights = c(half_height, half_height, 0.01, track_height),
                         guides = "collect", axis_titles = "collect_y") +
     patchwork::plot_annotation(theme = theme_maffect(base_size = base_size))
 }

@@ -86,17 +86,17 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
                            maf_breaks = maf_breaks, colours = colours,
                            base_size = base_size, point_size = point_size))
   }
-  d <- .standardise(data, ..., ids = FALSE)
-  if (!isTRUE(attr(d, "has_effect"))) {
+  sumstats <- .standardise(data, ..., ids = FALSE)
+  if (!isTRUE(attr(sumstats, "has_effect"))) {
     stop("forest_plot() needs effect size and standard error columns; ",
          "name them with `beta =` (or `or =`) and `se =`.", call. = FALSE)
   }
-  log_or <- identical(attr(d, "effect_scale"), "log_or")
-  allele <- attr(d, "effect_allele")
-  has_maf <- isTRUE(attr(d, "has_maf"))
-  sig <- -log10(threshold)
+  log_or <- identical(attr(sumstats, "effect_scale"), "log_or")
+  allele <- attr(sumstats, "effect_allele")
+  has_maf <- isTRUE(attr(sumstats, "has_maf"))
+  sig_logp <- -log10(threshold)
 
-  loci <- find_loci(d, threshold = threshold, window = window, annotate = annotate,
+  loci <- find_loci(sumstats, threshold = threshold, window = window, annotate = annotate,
                     build = build)
   loci <- loci[is.finite(loci$beta) & is.finite(loci$se), ]
   if (!nrow(loci)) return(.forest_empty(threshold, log_or, allele, base_size))
@@ -109,42 +109,43 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
   # Rows from the largest |beta| (top) down; factor levels run bottom to top.
   loci <- loci[order(abs(loci$beta)), ]
   gene <- if ("gene" %in% names(loci)) loci$gene else rep(NA_character_, nrow(loci))
-  row_lab <- .forest_row_labels(gene, loci$snp)
+  row_labels <- .forest_row_labels(gene, loci$snp)
   loci$row <- factor(seq_len(nrow(loci)))
-  loci$lo <- loci$beta - 1.96 * loci$se
-  loci$hi <- loci$beta + 1.96 * loci$se
+  loci$ci_lower <- loci$beta - 1.96 * loci$se
+  loci$ci_upper <- loci$beta + 1.96 * loci$se
 
-  cp <- .class_palette(loci, has_maf, maf_breaks, colours, floor_logp = sig)
-  loci$class <- cp$class
+  class_palette <- .class_palette(loci, has_maf, maf_breaks, colours, floor_logp = sig_logp)
+  loci$class <- class_palette$class
 
   # Room for every estimate, but one very wide interval doesn't squash the rest
   # (as on manhattan()'s effect track).
-  top <- max(min(max(abs(c(loci$lo, loci$hi))), 1.6 * max(abs(loci$beta))), 1e-12)
-  ax <- .effect_axis(abs(loci$beta), top, effect_scale, max_estimate = max(abs(loci$beta)))
-  pts <- point_size * base_size / 10
+  top <- max(min(max(abs(c(loci$ci_lower, loci$ci_upper))), 1.6 * max(abs(loci$beta))), 1e-12)
+  effect_axis_spec <- .effect_axis(abs(loci$beta), top, effect_scale,
+                                   max_estimate = max(abs(loci$beta)))
+  point_scale <- point_size * base_size / 10
 
   ggplot2::ggplot(loci, ggplot2::aes(y = .data$row)) +
-    .effect_break(ax, top, signed = TRUE, axis = "x") +
+    .effect_break(effect_axis_spec, top, signed = TRUE, axis = "x") +
     ggplot2::geom_vline(xintercept = 0, colour = .ink$axis, linewidth = 0.4) +
-    ggplot2::geom_linerange(ggplot2::aes(xmin = .data$lo, xmax = .data$hi),
+    ggplot2::geom_linerange(ggplot2::aes(xmin = .data$ci_lower, xmax = .data$ci_upper),
                             colour = .ink$muted, linewidth = 0.6) +
     ggplot2::geom_point(ggplot2::aes(x = .data$beta, fill = .data$class), shape = 21,
-                        colour = "white", stroke = 0.3 * pts, size = 2.4 * pts) +
+                        colour = "white", stroke = 0.3 * point_scale, size = 2.4 * point_scale) +
     ggplot2::scale_fill_manual(
-      values = cp$pal, labels = .maf_legend_labels(names(cp$pal)), drop = FALSE,
-      name = "Minor allele frequency",
+      values = class_palette$pal, labels = .maf_legend_labels(names(class_palette$pal)),
+      drop = FALSE, name = "Minor allele frequency",
       guide = if (has_maf) {
         ggplot2::guide_legend(override.aes = list(size = 3))
       } else "none"
     ) +
     ggplot2::scale_x_continuous(
-      transform = ax$trans, limits = c(-top, top), oob = scales::oob_squish,
-      breaks = .track_breaks(ax, top, signed = TRUE, log_or = log_or),
-      labels = function(b) .as_plotmath(.effect_labels(b, log_or)),
+      transform = effect_axis_spec$trans, limits = c(-top, top), oob = scales::oob_squish,
+      breaks = .track_breaks(effect_axis_spec, top, signed = TRUE, log_or = log_or),
+      labels = function(effect_breaks) .as_plotmath(.effect_labels(effect_breaks, log_or)),
       expand = ggplot2::expansion(mult = 0.04)
     ) +
-    ggplot2::scale_y_discrete(labels = .as_plotmath(row_lab$left),
-                              sec.axis = .forest_id_axis(row_lab)) +
+    ggplot2::scale_y_discrete(labels = .as_plotmath(row_labels$left),
+                              sec.axis = .forest_id_axis(row_labels)) +
     ggplot2::labs(x = .effect_title(signed = TRUE, log_or, allele), y = NULL) +
     theme_maffect(base_size = base_size) + .legend_on_top(base_size) +
     .forest_label_theme(base_size) +
@@ -154,12 +155,12 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
 }
 
 .forest_empty <- function(threshold, log_or, allele, base_size) {
-  p_txt <- parse(text = paste("italic(P) <", .p_value_plotmath(threshold)))[[1]]
+  p_expression <- parse(text = paste("italic(P) <", .p_value_plotmath(threshold)))[[1]]
   message("No loci reach P < ", format(threshold), "; the forest plot is empty.")
   ggplot2::ggplot() +
     ggplot2::annotate("text", x = 0, y = 0, colour = .ink$muted, family = .font_family(),
                       size = base_size * .text_size$legend / ggplot2::.pt,
-                      label = deparse(bquote("No loci reach" ~ .(p_txt))), parse = TRUE) +
+                      label = deparse(bquote("No loci reach" ~ .(p_expression))), parse = TRUE) +
     ggplot2::labs(x = .effect_title(signed = TRUE, log_or, allele), y = NULL) +
     theme_maffect(base_size = base_size) +
     ggplot2::theme(axis.text = ggplot2::element_blank(),
@@ -177,9 +178,9 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
 }
 
 # The right-hand axis of variant IDs, when any row has a gene on the left.
-.forest_id_axis <- function(row_lab) {
-  if (all(row_lab$right == "''")) return(ggplot2::waiver())
-  ggplot2::dup_axis(name = NULL, labels = .as_plotmath(row_lab$right))
+.forest_id_axis <- function(row_labels) {
+  if (all(row_labels$right == "''")) return(ggplot2::waiver())
+  ggplot2::dup_axis(name = NULL, labels = .as_plotmath(row_labels$right))
 }
 
 # Row-label styling shared by the forest plots: genes in ink, IDs muted.
@@ -196,127 +197,149 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
 .forest_compare <- function(data, compare, ..., names, build, threshold, window, annotate,
                             max_loci, effect_scale, maf_breaks, colours, base_size,
                             point_size) {
-  d <- list(.standardise(data, ..., ids = FALSE, alleles = TRUE),
-            .standardise(compare, ..., ids = FALSE, alleles = TRUE))
-  for (k in 1:2) {
-    if (!isTRUE(attr(d[[k]], "has_effect"))) {
+  # The two standardised GWAS, first then second.
+  sumstats <- list(.standardise(data, ..., ids = FALSE, alleles = TRUE),
+                   .standardise(compare, ..., ids = FALSE, alleles = TRUE))
+  for (gwas_index in 1:2) {
+    if (!isTRUE(attr(sumstats[[gwas_index]], "has_effect"))) {
       stop("forest_plot() needs effect size and standard error columns in both GWAS (",
-           names[k], " has none); name them with `beta =` (or `or =`) and `se =`.",
+           names[gwas_index], " has none); name them with `beta =` (or `or =`) and `se =`.",
            call. = FALSE)
     }
   }
-  scales <- vapply(d, function(x) attr(x, "effect_scale"), "")
-  if (scales[1] != scales[2]) {
+  effect_scales <- vapply(sumstats, function(gwas_sumstats) attr(gwas_sumstats, "effect_scale"), "")
+  if (effect_scales[1] != effect_scales[2]) {
     stop("One GWAS reports odds ratios and the other betas; they can't share an axis.",
          call. = FALSE)
   }
-  log_or <- scales[1] == "log_or"
+  log_or <- effect_scales[1] == "log_or"
   # With alleles in both, the second GWAS is aligned to the first: effects are
   # per the first GWAS's (minor, if oriented) allele.
-  oriented <- vapply(d, function(x) attr(x, "effect_allele"), "")
-  aligned <- all(vapply(d, function(x) "allele" %in% names(x), logical(1)))
+  oriented <- vapply(sumstats, function(gwas_sumstats) attr(gwas_sumstats, "effect_allele"), "")
+  aligned <- all(vapply(sumstats, function(gwas_sumstats) "allele" %in% names(gwas_sumstats),
+                        logical(1)))
   allele <- if (aligned) oriented[1] else if (all(oriented == "minor")) "minor" else "as_is"
-  has_maf <- any(vapply(d, function(x) isTRUE(attr(x, "has_maf")), logical(1)))
-  sig <- -log10(threshold)
+  has_maf <- any(vapply(sumstats, function(gwas_sumstats) isTRUE(attr(gwas_sumstats, "has_maf")),
+                        logical(1)))
+  sig_logp <- -log10(threshold)
 
   # One variant per region: loci of the two GWAS are pooled and clumped, so
   # each region is represented by the lead of whichever GWAS is stronger there.
-  loci <- lapply(d, function(x) {
-    l <- find_loci(x, threshold = threshold, window = window, annotate = FALSE)
-    l[is.finite(l$beta) & is.finite(l$se), c("chr", "pos", "snp", "logp")]
+  loci <- lapply(sumstats, function(gwas_sumstats) {
+    gwas_loci <- find_loci(gwas_sumstats, threshold = threshold, window = window,
+                           annotate = FALSE)
+    gwas_loci[is.finite(gwas_loci$beta) & is.finite(gwas_loci$se),
+              c("chr", "pos", "snp", "logp")]
   })
-  pool <- rbind(loci[[1]], loci[[2]])
-  if (!nrow(pool)) return(.forest_empty(threshold, log_or, allele, base_size))
-  cl <- .clump_loci(pool, sig, window)
-  reps <- pool[cl$lead, ]   # most significant first
-  if (nrow(reps) > max_loci) {
-    message("Showing the ", max_loci, " most significant of ", nrow(reps),
+  pooled_loci <- rbind(loci[[1]], loci[[2]])
+  if (!nrow(pooled_loci)) return(.forest_empty(threshold, log_or, allele, base_size))
+  clumps <- .clump_loci(pooled_loci, sig_logp, window)
+  region_leads <- pooled_loci[clumps$lead, ]   # most significant first
+  if (nrow(region_leads) > max_loci) {
+    message("Showing the ", max_loci, " most significant of ", nrow(region_leads),
             " loci; set `max_loci` to show more.")
-    reps <- reps[seq_len(max_loci), ]
+    region_leads <- region_leads[seq_len(max_loci), ]
   }
-  rownames(reps) <- NULL
-  rows <- lapply(d, function(x) .match_variants(reps, x, unique_pos = TRUE))
+  rownames(region_leads) <- NULL
+  matched_rows <- lapply(sumstats, function(gwas_sumstats) {
+    .match_variants(region_leads, gwas_sumstats, unique_pos = TRUE)
+  })
 
   # Both GWAS's estimates, long: one row per variant and GWAS.
-  est <- do.call(rbind, lapply(1:2, function(k) {
-    i <- rows[[k]]
-    data.frame(group = seq_len(nrow(reps)), gwas = names[k], k = k,
-               beta = d[[k]]$beta[i], se = d[[k]]$se[i], logp = d[[k]]$logp[i],
-               maf = d[[k]]$maf[i],
-               allele = if ("allele" %in% names(d[[k]])) d[[k]]$allele[i] else NA_character_,
-               other = if ("other_allele" %in% names(d[[k]])) d[[k]]$other_allele[i] else NA_character_,
+  estimates <- do.call(rbind, lapply(1:2, function(gwas_index) {
+    variant_rows <- matched_rows[[gwas_index]]
+    data.frame(group = seq_len(nrow(region_leads)), gwas = names[gwas_index], k = gwas_index,
+               beta = sumstats[[gwas_index]]$beta[variant_rows],
+               se = sumstats[[gwas_index]]$se[variant_rows],
+               logp = sumstats[[gwas_index]]$logp[variant_rows],
+               maf = sumstats[[gwas_index]]$maf[variant_rows],
+               allele = if ("allele" %in% names(sumstats[[gwas_index]]))
+                 sumstats[[gwas_index]]$allele[variant_rows] else NA_character_,
+               other = if ("other_allele" %in% names(sumstats[[gwas_index]]))
+                 sumstats[[gwas_index]]$other_allele[variant_rows] else NA_character_,
                stringsAsFactors = FALSE)
   }))
-  est <- .align_alleles(est, reps, names)
-  est <- est[is.finite(est$beta) & is.finite(est$se), ]
-  for (k in 1:2) {
-    miss <- sum(!seq_len(nrow(reps)) %in% est$group[est$k == k])
-    if (miss) message(miss, " of ", nrow(reps), " variants have no estimate in ", names[k], ".")
+  estimates <- .align_alleles(estimates, region_leads, names)
+  estimates <- estimates[is.finite(estimates$beta) & is.finite(estimates$se), ]
+  for (gwas_index in 1:2) {
+    n_missing <- sum(!seq_len(nrow(region_leads)) %in%
+                       estimates$group[estimates$k == gwas_index])
+    if (n_missing) {
+      message(n_missing, " of ", nrow(region_leads), " variants have no estimate in ",
+              names[gwas_index], ".")
+    }
   }
 
   # Groups from the largest |beta| (top) down; the first GWAS above the second.
-  big <- vapply(seq_len(nrow(reps)), function(g) max(abs(est$beta[est$group == g]), 0), 0)
-  rank <- order(order(big))   # 1 = smallest, at the bottom
-  est$y <- rank[est$group] + ifelse(est$k == 1, 0.18, -0.18)
+  largest_effect <- vapply(seq_len(nrow(region_leads)), function(group) {
+    max(abs(estimates$beta[estimates$group == group]), 0)
+  }, 0)
+  group_rank <- order(order(largest_effect))   # 1 = smallest, at the bottom
+  estimates$y <- group_rank[estimates$group] + ifelse(estimates$k == 1, 0.18, -0.18)
   gene <- if (isTRUE(annotate == "nearest_gene")) {
-    nearest_gene(reps$chr, reps$pos, build = build)$gene
-  } else rep(NA_character_, nrow(reps))
-  row_lab <- lapply(.forest_row_labels(gene, reps$snp), function(l) l[order(rank)])
-  est$lo <- est$beta - 1.96 * est$se
-  est$hi <- est$beta + 1.96 * est$se
+    nearest_gene(region_leads$chr, region_leads$pos, build = build)$gene
+  } else rep(NA_character_, nrow(region_leads))
+  row_labels <- lapply(.forest_row_labels(gene, region_leads$snp),
+                       function(side_labels) side_labels[order(group_rank)])
+  estimates$ci_lower <- estimates$beta - 1.96 * estimates$se
+  estimates$ci_upper <- estimates$beta + 1.96 * estimates$se
 
-  cp <- .class_palette(est, has_maf, maf_breaks, colours, floor_logp = 0)
-  est$class <- cp$class
-  est$gwas <- factor(est$gwas, levels = names)
-  strong <- est[est$logp >= sig, ]
-  weak <- est[est$logp < sig, ]
+  class_palette <- .class_palette(estimates, has_maf, maf_breaks, colours, floor_logp = 0)
+  estimates$class <- class_palette$class
+  estimates$gwas <- factor(estimates$gwas, levels = names)
+  strong <- estimates[estimates$logp >= sig_logp, ]
+  weak <- estimates[estimates$logp < sig_logp, ]
 
-  top <- max(min(max(abs(c(est$lo, est$hi))), 1.6 * max(abs(est$beta))), 1e-12)
-  ax <- .effect_axis(abs(strong$beta), top, effect_scale, max_estimate = max(abs(est$beta)))
-  pts <- point_size * base_size / 10
-  n <- nrow(reps)
-  bands <- seq_len(n)[seq_len(n) %% 2 == 0]
+  top <- max(min(max(abs(c(estimates$ci_lower, estimates$ci_upper))), 1.6 * max(abs(estimates$beta))),
+             1e-12)
+  effect_axis_spec <- .effect_axis(abs(strong$beta), top, effect_scale,
+                                   max_estimate = max(abs(estimates$beta)))
+  point_scale <- point_size * base_size / 10
+  n_variants <- nrow(region_leads)
+  bands <- seq_len(n_variants)[seq_len(n_variants) %% 2 == 0]
   shapes <- stats::setNames(c(21, 23), names)
-  p_txt <- parse(text = paste("italic(P) >=", .p_value_plotmath(threshold)))[[1]]
+  p_expression <- parse(text = paste("italic(P) >=", .p_value_plotmath(threshold)))[[1]]
 
-  ggplot2::ggplot(est, ggplot2::aes(y = .data$y)) +
+  ggplot2::ggplot(estimates, ggplot2::aes(y = .data$y)) +
     ggplot2::annotate("rect", xmin = -Inf, xmax = Inf, ymin = bands - 0.5, ymax = bands + 0.5,
                       fill = .ink$band, colour = NA) +
-    .effect_break(ax, top, signed = TRUE, axis = "x") +
+    .effect_break(effect_axis_spec, top, signed = TRUE, axis = "x") +
     ggplot2::geom_vline(xintercept = 0, colour = .ink$axis, linewidth = 0.4) +
-    ggplot2::geom_linerange(ggplot2::aes(xmin = .data$lo, xmax = .data$hi),
+    ggplot2::geom_linerange(ggplot2::aes(xmin = .data$ci_lower, xmax = .data$ci_upper),
                             colour = .ink$muted, linewidth = 0.6) +
     ggplot2::geom_point(data = weak, ggplot2::aes(x = .data$beta, colour = .data$class,
                                                   shape = .data$gwas),
-                        fill = "white", stroke = 0.7 * pts, size = 2 * pts) +
+                        fill = "white", stroke = 0.7 * point_scale, size = 2 * point_scale) +
     ggplot2::geom_point(data = strong, ggplot2::aes(x = .data$beta, fill = .data$class,
                                                     shape = .data$gwas),
-                        colour = "white", stroke = 0.3 * pts, size = 2.4 * pts,
+                        colour = "white", stroke = 0.3 * point_scale, size = 2.4 * point_scale,
                         show.legend = TRUE) +
     ggplot2::scale_fill_manual(
-      values = cp$pal, labels = .maf_legend_labels(names(cp$pal)), drop = FALSE,
-      name = "Minor allele frequency",
+      values = class_palette$pal, labels = .maf_legend_labels(names(class_palette$pal)),
+      drop = FALSE, name = "Minor allele frequency",
       guide = if (has_maf) {
         ggplot2::guide_legend(order = 1, override.aes = list(shape = 21, size = 3))
       } else "none"
     ) +
-    ggplot2::scale_colour_manual(values = cp$pal, drop = FALSE, guide = "none") +
+    ggplot2::scale_colour_manual(values = class_palette$pal, drop = FALSE, guide = "none") +
     ggplot2::scale_shape_manual(
       values = shapes, limits = names, name = NULL,
       guide = ggplot2::guide_legend(order = 2, override.aes = list(
         fill = .ink$secondary, colour = "white", size = 3))
     ) +
     ggplot2::scale_x_continuous(
-      transform = ax$trans, limits = c(-top, top), oob = scales::oob_squish,
-      breaks = .track_breaks(ax, top, signed = TRUE, log_or = log_or),
-      labels = function(b) .as_plotmath(.effect_labels(b, log_or)),
+      transform = effect_axis_spec$trans, limits = c(-top, top), oob = scales::oob_squish,
+      breaks = .track_breaks(effect_axis_spec, top, signed = TRUE, log_or = log_or),
+      labels = function(effect_breaks) .as_plotmath(.effect_labels(effect_breaks, log_or)),
       expand = ggplot2::expansion(mult = 0.04)
     ) +
-    ggplot2::scale_y_continuous(breaks = seq_len(n), labels = .as_plotmath(row_lab$left),
-                                limits = c(0.5, n + 0.5), expand = ggplot2::expansion(0),
-                                sec.axis = .forest_id_axis(row_lab)) +
+    ggplot2::scale_y_continuous(breaks = seq_len(n_variants),
+                                labels = .as_plotmath(row_labels$left),
+                                limits = c(0.5, n_variants + 0.5),
+                                expand = ggplot2::expansion(0),
+                                sec.axis = .forest_id_axis(row_labels)) +
     ggplot2::labs(x = .effect_title(signed = TRUE, log_or, allele), y = NULL,
-                  caption = bquote("Hollow:" ~ .(p_txt) ~ "in that GWAS")) +
+                  caption = bquote("Hollow:" ~ .(p_expression) ~ "in that GWAS")) +
     theme_maffect(base_size = base_size) + .legend_on_top(base_size) +
     .forest_label_theme(base_size) +
     ggplot2::theme(
@@ -327,36 +350,37 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
     )
 }
 
-# Orient the second GWAS's estimates (`est$k == 2`) to the first's alleles,
+# Orient the second GWAS's estimates (`estimates$k == 2`) to the first's alleles,
 # group by group. Where either lacks alleles, effects stay as standardised,
 # and variants common enough for the minor allele to differ are listed.
-.align_alleles <- function(est, reps, names) {
-  a <- est[est$k == 1, ]
-  b <- est[est$k == 2, ]
-  both <- !is.na(a$allele) & !is.na(a$other) & !is.na(b$allele) & !is.na(b$other)
-  same <- both & b$allele == a$allele & b$other == a$other
-  swap <- both & b$allele == a$other & b$other == a$allele
-  bad <- both & !same & !swap & is.finite(b$beta)
-  b$beta[swap] <- -b$beta[swap]
-  if (any(bad)) {
-    message("Alleles of ", sum(bad), " variant(s) differ between the two GWAS (strand ",
+.align_alleles <- function(estimates, region_leads, names) {
+  first <- estimates[estimates$k == 1, ]
+  second <- estimates[estimates$k == 2, ]
+  both_have_alleles <- !is.na(first$allele) & !is.na(first$other) &
+    !is.na(second$allele) & !is.na(second$other)
+  same <- both_have_alleles & second$allele == first$allele & second$other == first$other
+  swap <- both_have_alleles & second$allele == first$other & second$other == first$allele
+  mismatched <- both_have_alleles & !same & !swap & is.finite(second$beta)
+  second$beta[swap] <- -second$beta[swap]
+  if (any(mismatched)) {
+    message("Alleles of ", sum(mismatched), " variant(s) differ between the two GWAS (strand ",
             "flips or different variants), so ", names[2], "'s estimate is left out: ",
-            paste(reps$snp[bad], collapse = ", "), ".")
-    b$beta[bad] <- NA
+            paste(region_leads$snp[mismatched], collapse = ", "), ".")
+    second$beta[mismatched] <- NA
   }
-  unsure <- !both & is.finite(a$beta) & is.finite(b$beta) &
-    pmax(a$maf, b$maf, na.rm = TRUE) > 0.4
+  unsure <- !both_have_alleles & is.finite(first$beta) & is.finite(second$beta) &
+    pmax(first$maf, second$maf, na.rm = TRUE) > 0.4
   unsure[is.na(unsure)] <- FALSE
   if (any(unsure)) {
     message("Without allele columns in both GWAS, effects are compared per each GWAS's ",
             "minor allele (or as reported); these variants have a minor allele frequency ",
             "above 40%, so their minor alleles may differ: ",
-            paste(reps$snp[unsure], collapse = ", "), ".")
+            paste(region_leads$snp[unsure], collapse = ", "), ".")
   }
-  est[est$k == 2, ] <- b
-  est
+  estimates[estimates$k == 2, ] <- second
+  estimates
 }
 
-.short_variant_id <- function(x) {
-  sub("^((chr)?[0-9XYMT]+[:_][0-9]+)[:_][^:_]+[:_][^:_]+$", "\\1", x, ignore.case = TRUE)
+.short_variant_id <- function(snp) {
+  sub("^((chr)?[0-9XYMT]+[:_][0-9]+)[:_][^:_]+[:_][^:_]+$", "\\1", snp, ignore.case = TRUE)
 }

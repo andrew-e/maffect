@@ -152,130 +152,145 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
   }
   label_col <- if (is.character(labels) && length(labels) == 1L &&
                     !labels %in% c("nearest_gene", "snp")) labels
-  d <- .standardise(data, ..., keep = label_col, ids = FALSE, ccafs = TRUE)
-  sig <- -log10(threshold)
+  sumstats <- .standardise(data, ..., keep = label_col, ids = FALSE, ccafs = TRUE)
+  sig_logp <- -log10(threshold)
   if (!is.null(suggestive) && suggestive <= threshold) {
     stop("`suggestive` must be a larger P-value than `threshold`.", call. = FALSE)
   }
-  sugg <- if (!is.null(suggestive)) -log10(suggestive)
-  floor_logp <- sugg %||% sig   # variants at or above this are "hits"
+  suggestive_logp <- if (!is.null(suggestive)) -log10(suggestive)
+  floor_logp <- suggestive_logp %||% sig_logp   # variants at or above this are "hits"
 
-  layout <- .genome_layout(d)
-  d$x <- .genome_x(d$chr, d$pos, layout)
-  max_logp <- max(d$logp)
+  layout <- .genome_layout(sumstats)
+  sumstats$x <- .genome_x(sumstats$chr, sumstats$pos, layout)
+  max_logp <- max(sumstats$logp)
   # A table of labels can name any variant, so it is matched before thinning.
-  if (is.data.frame(labels)) labels <- .label_table(labels, d)
+  if (is.data.frame(labels)) labels <- .label_table(labels, sumstats)
   # Below the lowest line only one point per cell of a fine grid is drawn (see
   # .thin_points()). Every hit is kept, so all that follows works on far fewer rows.
-  d <- d[.thin_points(d$x, d$logp, below = floor_logp), ]
+  sumstats <- sumstats[.thin_points(sumstats$x, sumstats$logp, below = floor_logp), ]
   # Lead variants whose effects disagree with their own case/control allele
   # frequencies (see find_artifacts()), marked with a ring on the effect track.
-  flag_rows <- .artifact_flags(d, threshold, window, build)
-  has_maf <- isTRUE(attr(d, "has_maf"))
-  cset <- .colour_setup(d, has_maf, maf_scale, maf_breaks, colours, floor_logp)
-  cs <- cset$cs
-  d[c("class", "col", "stack")] <- cset[c("class", "col", "stack")]
+  flag_rows <- .artifact_flags(sumstats, threshold, window, build)
+  has_maf <- isTRUE(attr(sumstats, "has_maf"))
+  colour_setup <- .colour_setup(sumstats, has_maf, maf_scale, maf_breaks, colours, floor_logp)
+  colour_spec <- colour_setup$cs
+  sumstats[c("class", "col", "stack")] <- colour_setup[c("class", "col", "stack")]
 
-  loc <- .locus_setup(d, floor_logp, sig, window, labels, label_col, label_suggestive,
-                      build, max_labels)
-  d <- loc$d
-  cl <- loc$cl
-  lab <- loc$lab
-  comp <- .logp_compressor(max_logp, sig, y_compress)
+  locus_info <- .locus_setup(sumstats, floor_logp, sig_logp, window, labels, label_col,
+                             label_suggestive, build, max_labels)
+  sumstats <- locus_info$d
+  clumps <- locus_info$cl
+  locus_labels <- locus_info$lab
+  logp_compression <- .logp_compressor(max_logp, sig_logp, y_compress)
 
-  on_track <- loc$strong_locus | (track_suggestive & !is.null(sugg))
-  has_effects <- effects != "none" && isTRUE(attr(d, "has_effect")) && any(on_track)
-  if (effects != "none" && !isTRUE(attr(d, "has_effect"))) {
+  on_track <- locus_info$strong_locus | (track_suggestive & !is.null(suggestive_logp))
+  has_effects <- effects != "none" && isTRUE(attr(sumstats, "has_effect")) && any(on_track)
+  if (effects != "none" && !isTRUE(attr(sumstats, "has_effect"))) {
     message("No effect size and standard error columns found; drawing without the effect track.")
   }
 
   # Over a rising track, the floor stands a little above the ground line
   # (.ground_rule()), so that the line reads as its own; a hanging track hangs
   # straight from it.
-  main <- .main_panel(d, max_logp, layout, comp, sig, sugg, lab, cs, has_maf,
-                      label_angle, base_size, point_size,
-                      x_axis = !has_effects,
-                      floor_gap = if (has_effects && track_direction == "up") 0.03 else 0)
-  if (!has_effects) return(main)
+  main_plot <- .main_panel(sumstats, max_logp, layout, logp_compression, sig_logp,
+                           suggestive_logp, locus_labels, colour_spec, has_maf,
+                           label_angle, base_size, point_size,
+                           x_axis = !has_effects,
+                           floor_gap = if (has_effects && track_direction == "up") 0.03 else 0)
+  if (!has_effects) return(main_plot)
 
-  tr <- .track_setup(d, cl, sig, floor_logp, window, allelic_series && has_maf,
-                     track_suggestive, track_variants, flag = flag_rows)
-  eff <- tr$eff
-  cloud <- tr$cloud
-  track <- .effect_panel(eff, cloud, layout, cs, mode = effects, scale = effect_scale,
-                         log_or = identical(attr(d, "effect_scale"), "log_or"),
-                         allele = attr(d, "effect_allele"),
-                         down = track_direction == "down",
-                         base_size = base_size, point_size = point_size)
+  track_data <- .track_setup(sumstats, clumps, sig_logp, floor_logp, window,
+                             allelic_series && has_maf, track_suggestive, track_variants,
+                             flag = flag_rows)
+  track_leads <- track_data$eff
+  cloud <- track_data$cloud
+  track_plot <- .effect_panel(track_leads, cloud, layout, colour_spec, mode = effects,
+                              scale = effect_scale,
+                              log_or = identical(attr(sumstats, "effect_scale"), "log_or"),
+                              allele = attr(sumstats, "effect_allele"),
+                              down = track_direction == "down",
+                              base_size = base_size, point_size = point_size)
   # A bold ground line under the towers, and a little air before a track that
   # rises from its own baseline (a hanging track hangs from that line).
-  main <- main + .ground_rule() + ggplot2::theme(plot.margin = ggplot2::margin(6, 10, 0, 6))
+  main_plot <- main_plot + .ground_rule() +
+    ggplot2::theme(plot.margin = ggplot2::margin(6, 10, 0, 6))
   gap <- if (track_direction == "down") 2 else 8
-  track <- track + ggplot2::theme(plot.margin = ggplot2::margin(gap, 10, 4, 6))
+  track_plot <- track_plot + ggplot2::theme(plot.margin = ggplot2::margin(gap, 10, 4, 6))
   # Titles added with plot_annotation() take the theme's (large, centred) style.
-  patchwork::wrap_plots(main, track, ncol = 1,
+  patchwork::wrap_plots(main_plot, track_plot, ncol = 1,
                         heights = c(1 - track_height, track_height)) +
     patchwork::plot_annotation(theme = theme_maffect(base_size = base_size))
 }
 
-`%||%` <- function(a, b) if (is.null(a)) b else a
+`%||%` <- function(value, fallback) if (is.null(value)) fallback else value
 
 # Frequency classes, palette and colour scales for the (thinned) variants in
-# `d`: the class of each row, the value its colour is mapped from (`col`), its
+# `sumstats`: the class of each row, the value its colour is mapped from (`col`), its
 # drawing order (`stack`) and the scales (`cs`, see .colour_spec()).
 # miami_plot() calls this once on both GWAS together, so that the two halves
 # share one palette.
-.colour_setup <- function(d, has_maf, maf_scale, maf_breaks, colours, floor_logp) {
-  cls <- if (has_maf) .maf_classes(d$maf, maf_breaks) else factor(rep("all", nrow(d)))
-  n_cls <- nlevels(cls)
-  binned_cols <- if (maf_scale == "binned") colours
-  pal <- if (has_maf) binned_cols %||% maf_colours(n_cls) else (binned_cols %||% maf_colours(1))[1]
-  if (length(pal) < n_cls) {
-    stop("`colours` needs ", n_cls, " colours.", call. = FALSE)
+.colour_setup <- function(sumstats, has_maf, maf_scale, maf_breaks, colours, floor_logp) {
+  classes <- if (has_maf) {
+    .maf_classes(sumstats$maf, maf_breaks)
+  } else {
+    factor(rep("all", nrow(sumstats)))
   }
-  pal <- stats::setNames(pal[seq_len(n_cls)], levels(cls))
+  n_classes <- nlevels(classes)
+  binned_colours <- if (maf_scale == "binned") colours
+  palette <- if (has_maf) {
+    binned_colours %||% maf_colours(n_classes)
+  } else {
+    (binned_colours %||% maf_colours(1))[1]
+  }
+  if (length(palette) < n_classes) {
+    stop("`colours` needs ", n_classes, " colours.", call. = FALSE)
+  }
+  palette <- stats::setNames(palette[seq_len(n_classes)], levels(classes))
   # Significant variants with no frequency get their own neutral class rather
   # than silently looking like noise.
-  if (has_maf && anyNA(cls[d$logp >= floor_logp])) {
-    cls <- factor(cls, levels = c(levels(cls), "Unknown"))
-    cls[is.na(cls)] <- "Unknown"
-    pal <- c(pal, Unknown = .ink$unknown)
+  if (has_maf && anyNA(classes[sumstats$logp >= floor_logp])) {
+    classes <- factor(classes, levels = c(levels(classes), "Unknown"))
+    classes[is.na(classes)] <- "Unknown"
+    palette <- c(palette, Unknown = .ink$unknown)
   }
-  d$class <- cls
-  cs <- .colour_spec(d, has_maf, maf_scale, pal,
-                     if (maf_scale == "continuous") colours, floor_logp)
-  list(class = cls, col = cs$values, stack = cs$stack, cs = cs)
+  sumstats$class <- classes
+  colour_spec <- .colour_spec(sumstats, has_maf, maf_scale, palette,
+                              if (maf_scale == "continuous") colours, floor_logp)
+  list(class = classes, col = colour_spec$values, stack = colour_spec$stack, cs = colour_spec)
 }
 
 # Loci (found down to the lowest line) and their labels. Adds
-# `in_strong_locus` to `d`.
-.locus_setup <- function(d, floor_logp, sig, window, labels, label_col, label_suggestive,
-                         build, max_labels) {
+# `in_strong_locus` to `sumstats`.
+.locus_setup <- function(sumstats, floor_logp, sig_logp, window, labels, label_col,
+                         label_suggestive, build, max_labels) {
   # Genome-wide significant leads come first because clumping works in order
   # of significance.
-  cl <- .clump_loci(d, floor_logp, window)
+  clumps <- .clump_loci(sumstats, floor_logp, window)
   # Variants between the two lines that belong to a genome-wide significant
   # locus are just the base of its tower, not a suggestive peak.
-  strong_locus <- d$logp[cl$lead] >= sig
-  d$in_strong_locus <- FALSE
-  d$in_strong_locus[cl$member[strong_locus[cl$locus_of]]] <- TRUE
-  label_leads <- if (label_suggestive) cl$lead else cl$lead[strong_locus]
-  lab <- .locus_labels(labels, label_col, d, label_leads, sig, build, max_labels)
-  list(d = d, cl = cl, strong_locus = strong_locus, lab = lab)
+  strong_locus <- sumstats$logp[clumps$lead] >= sig_logp
+  sumstats$in_strong_locus <- FALSE
+  sumstats$in_strong_locus[clumps$member[strong_locus[clumps$locus_of]]] <- TRUE
+  label_leads <- if (label_suggestive) clumps$lead else clumps$lead[strong_locus]
+  locus_labels <- .locus_labels(labels, label_col, sumstats, label_leads, sig_logp, build,
+                                max_labels)
+  list(d = sumstats, cl = clumps, strong_locus = strong_locus, lab = locus_labels)
 }
 
 # Lead variants (`eff`) and, for `track_variants = "all"`, every other hit
-# (`cloud`) for the effect track. `flag`: the rows of `d` whose lead variants
+# (`cloud`) for the effect track. `flag`: the rows of `sumstats` whose lead variants
 # disagree with their own case/control allele frequencies (see
 # find_artifacts()), marked with a ring on the track.
-.track_setup <- function(d, cl, sig, floor_logp, window, allelic_series, track_suggestive,
-                         track_variants, flag = integer(0)) {
-  eff <- .track_variants(d, cl, sig, window, allelic_series, suggestive = track_suggestive)
-  eff$flag <- eff$row %in% flag
+.track_setup <- function(sumstats, clumps, sig_logp, floor_logp, window, allelic_series,
+                         track_suggestive, track_variants, flag = integer(0)) {
+  track_leads <- .track_variants(sumstats, clumps, sig_logp, window, allelic_series,
+                                 suggestive = track_suggestive)
+  track_leads$flag <- track_leads$row %in% flag
   cloud <- if (track_variants == "all") {
-    .track_cloud(d, eff$row, if (track_suggestive) floor_logp else sig, sig)
+    .track_cloud(sumstats, track_leads$row, if (track_suggestive) floor_logp else sig_logp,
+                 sig_logp)
   }
-  list(eff = eff, cloud = cloud)
+  list(eff = track_leads, cloud = cloud)
 }
 
 # Minor allele frequency classes, as a factor ordered from common to rare.
@@ -283,23 +298,26 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 # into typeset legend labels.
 .maf_classes <- function(maf, breaks) {
   breaks <- sort(unique(breaks))
-  num <- function(b) format(b * 100, drop0trailing = TRUE, trim = TRUE)
-  n <- length(breaks)
-  labs <- c(paste0("< ", num(breaks[1]), "%"),
-            if (n > 1) paste0(num(breaks[-n]), "-", num(breaks[-1]), "%"),
-            paste0(">= ", num(breaks[n]), "%"))
-  f <- cut(maf, c(0, breaks, 0.5 + 1e-9), labels = labs, right = FALSE,
-           include.lowest = TRUE)
-  # Reverse the levels by reversing the codes: factor(f, levels = rev(labs))
+  as_percent <- function(fraction) format(fraction * 100, drop0trailing = TRUE, trim = TRUE)
+  n_breaks <- length(breaks)
+  class_labels <- c(paste0("< ", as_percent(breaks[1]), "%"),
+                    if (n_breaks > 1) {
+                      paste0(as_percent(breaks[-n_breaks]), "-", as_percent(breaks[-1]), "%")
+                    },
+                    paste0(">= ", as_percent(breaks[n_breaks]), "%"))
+  maf_class <- cut(maf, c(0, breaks, 0.5 + 1e-9), labels = class_labels, right = FALSE,
+                   include.lowest = TRUE)
+  # Reverse the levels by reversing the codes: factor(maf_class, levels = rev(class_labels))
   # gives the same, but goes through text, which is slow on millions of rows.
-  structure(length(labs) + 1L - as.integer(f), levels = rev(labs), class = "factor")
+  structure(length(class_labels) + 1L - as.integer(maf_class), levels = rev(class_labels),
+            class = "factor")
 }
 
 # Legend labels via plotmath, so that ">=" is set as a proper symbol on every
 # graphics device (raw Unicode text fails on the default pdf() device).
 .maf_legend_labels <- function(levels) {
-  as.expression(lapply(levels, function(l) {
-    if (startsWith(l, ">= ")) bquote("" >= .(substring(l, 4))) else l
+  as.expression(lapply(levels, function(level) {
+    if (startsWith(level, ">= ")) bquote("" >= .(substring(level, 4))) else level
   }))
 }
 
@@ -307,11 +325,11 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 # the drawing order (`stack`: rarest drawn last, on top) and the fill and colour
 # scales. Binned: one colour per frequency class. Continuous: log10(MAF) on a
 # colour ramp, with conventional cut-offs as ticks.
-.colour_spec <- function(d, has_maf, maf_scale, pal, ramp, floor_logp) {
+.colour_spec <- function(sumstats, has_maf, maf_scale, palette, ramp, floor_logp) {
   if (!has_maf || maf_scale == "binned") {
     fill <- function(legend = TRUE) {
       ggplot2::scale_fill_manual(
-        values = pal, labels = .maf_legend_labels(names(pal)), drop = FALSE,
+        values = palette, labels = .maf_legend_labels(names(palette)), drop = FALSE,
         name = "Minor allele frequency",
         guide = if (legend) {
           ggplot2::guide_legend(order = 1, override.aes = list(shape = 21, colour = "white",
@@ -321,7 +339,7 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
     }
     colour <- function(legend = FALSE) {
       ggplot2::scale_colour_manual(
-        values = pal, labels = .maf_legend_labels(names(pal)), drop = FALSE,
+        values = palette, labels = .maf_legend_labels(names(palette)), drop = FALSE,
         name = "Minor allele frequency",
         guide = if (legend) {
           ggplot2::guide_legend(order = 1, override.aes = list(shape = 21, fill = "white",
@@ -330,60 +348,64 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
       )
     }
     # Rarest drawn last (on top); unknown frequency first (underneath).
-    stack <- ifelse(d$class %in% "Unknown", 0L, as.integer(d$class))
-    return(list(values = d$class, stack = stack, fill = fill, colour = colour))
+    stack <- ifelse(sumstats$class %in% "Unknown", 0L, as.integer(sumstats$class))
+    return(list(values = sumstats$class, stack = stack, fill = fill, colour = colour))
   }
   ramp <- ramp %||% maf_ramp()
   # The rare end of the scale follows the data: down to the rarest hit's
   # order of magnitude, and at least down to 0.1%.
-  hit_maf <- d$maf[d$logp >= floor_logp & is.finite(d$maf) & d$maf > 0]
-  lo <- min(1e-3, if (length(hit_maf)) 10^floor(log10(min(hit_maf))) else 1e-3)
+  hit_maf <- sumstats$maf[sumstats$logp >= floor_logp & is.finite(sumstats$maf) &
+                            sumstats$maf > 0]
+  min_maf <- min(1e-3, if (length(hit_maf)) 10^floor(log10(min(hit_maf))) else 1e-3)
   # Above 10% the colour stops changing: differences between common variants
   # (10% vs 40%) don't matter here, and spending colour on them only mottles
   # the towers. The gradient goes where frequency matters, rare to common.
-  hi <- 0.1
-  lim <- log10(c(lo, hi))
-  brk <- c(1e-5, 1e-4, 1e-3, 1e-2, hi)
-  brk <- brk[brk >= lo]
+  max_maf <- 0.1
+  limits <- log10(c(min_maf, max_maf))
+  breaks <- c(1e-5, 1e-4, 1e-3, 1e-2, max_maf)
+  breaks <- breaks[breaks >= min_maf]
   # Labels go through plotmath so ">=" is a real symbol on every device.
-  pct <- paste0(format(brk * 100, drop0trailing = TRUE, trim = TRUE,
-                       scientific = FALSE), "%")
-  lab <- .as_plotmath(c(sprintf("'%s'", pct[-length(pct)]),
-                        sprintf("'' >= '%s'", pct[length(pct)])))
-  gradient <- function(f, legend) {
-    f(colours = rev(ramp), limits = lim, breaks = log10(brk), labels = lab,
-      oob = scales::oob_squish, na.value = .ink$unknown,
-      name = "Minor allele frequency",
-      guide = if (legend) {
-        ggplot2::guide_colourbar(order = 1, theme = ggplot2::theme(
-          legend.key.width = ggplot2::unit(8, "lines"),
-          legend.key.height = ggplot2::unit(0.45, "lines"),
-          legend.title.position = "left",
-          legend.title = ggplot2::element_text(vjust = 1, margin = ggplot2::margin(r = 6))))
-      } else "none")
+  percent <- paste0(format(breaks * 100, drop0trailing = TRUE, trim = TRUE,
+                           scientific = FALSE), "%")
+  tick_labels <- .as_plotmath(c(sprintf("'%s'", percent[-length(percent)]),
+                                sprintf("'' >= '%s'", percent[length(percent)])))
+  gradient <- function(scale_function, legend) {
+    scale_function(colours = rev(ramp), limits = limits, breaks = log10(breaks),
+                   labels = tick_labels,
+                   oob = scales::oob_squish, na.value = .ink$unknown,
+                   name = "Minor allele frequency",
+                   guide = if (legend) {
+                     ggplot2::guide_colourbar(order = 1, theme = ggplot2::theme(
+                       legend.key.width = ggplot2::unit(8, "lines"),
+                       legend.key.height = ggplot2::unit(0.45, "lines"),
+                       legend.title.position = "left",
+                       legend.title = ggplot2::element_text(vjust = 1,
+                                                            margin = ggplot2::margin(r = 6))))
+                   } else "none")
   }
-  list(values = log10(pmin(pmax(d$maf, lo), hi)),
-       stack = ifelse(is.na(d$maf), -Inf, -d$maf),
+  list(values = log10(pmin(pmax(sumstats$maf, min_maf), max_maf)),
+       stack = ifelse(is.na(sumstats$maf), -Inf, -sumstats$maf),
        fill = function(legend = TRUE) gradient(ggplot2::scale_fill_gradientn, legend),
        colour = function(legend = FALSE) gradient(ggplot2::scale_colour_gradientn, legend))
 }
 
 # Distance clumping on a standardised table. Returns the row index of each
 # lead variant and, for every significant variant, the locus it belongs to.
-.clump_loci <- function(d, min_logp, window) {
-  sig <- which(d$logp >= min_logp)
-  o <- sig[order(-d$logp[sig])]
-  chr_o <- d$chr[o]
-  pos_o <- d$pos[o]
-  locus_of <- rep(NA_integer_, length(o))
+.clump_loci <- function(sumstats, min_logp, window) {
+  hit_rows <- which(sumstats$logp >= min_logp)
+  ordered_rows <- hit_rows[order(-sumstats$logp[hit_rows])]
+  ordered_chr <- sumstats$chr[ordered_rows]
+  ordered_pos <- sumstats$pos[ordered_rows]
+  locus_of <- rep(NA_integer_, length(ordered_rows))
   leads <- integer(0)
-  for (i in seq_along(o)) {
-    if (!is.na(locus_of[i])) next
-    leads <- c(leads, i)
-    claim <- is.na(locus_of) & chr_o == chr_o[i] & abs(pos_o - pos_o[i]) <= window
-    locus_of[claim] <- length(leads)
+  for (rank in seq_along(ordered_rows)) {
+    if (!is.na(locus_of[rank])) next
+    leads <- c(leads, rank)
+    claimed <- is.na(locus_of) & ordered_chr == ordered_chr[rank] &
+      abs(ordered_pos - ordered_pos[rank]) <= window
+    locus_of[claimed] <- length(leads)
   }
-  list(lead = o[leads], member = o, locus_of = locus_of)
+  list(lead = ordered_rows[leads], member = ordered_rows, locus_of = locus_of)
 }
 
 # |z| from -log10(P), without underflow.
@@ -392,11 +414,11 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 }
 
 # The largest possible correlation between two biallelic variants with minor
-# allele frequencies f1 and f2.
-.max_ld_r <- function(f1, f2) {
-  lo <- pmin(f1, f2)
-  hi <- pmax(f1, f2)
-  sqrt(lo * (1 - hi) / (hi * (1 - lo)))
+# allele frequencies maf_a and maf_b.
+.max_ld_r <- function(maf_a, maf_b) {
+  lower_maf <- pmin(maf_a, maf_b)
+  upper_maf <- pmax(maf_a, maf_b)
+  sqrt(lower_maf * (1 - upper_maf) / (upper_maf * (1 - lower_maf)))
 }
 
 # Variants for the effect track: the lead of every genome-wide significant
@@ -404,39 +426,48 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 # allelic series) the lead of each other frequency class in a genome-wide
 # significant locus when it is too significant to be explained by LD with the
 # locus lead.
-.track_variants <- function(d, cl, sig, window, allelic_series, suggestive = FALSE) {
-  idx <- if (suggestive) cl$lead else cl$lead[d$logp[cl$lead] >= sig]
-  if (allelic_series && length(cl$member)) {
-    locus <- cl$locus_of
-    for (lev in setdiff(levels(d$class), "Unknown")) {
-      in_class <- cl$member[d$class[cl$member] %in% lev]
-      if (!length(in_class)) next
-      sub <- .clump_loci(d[in_class, c("chr", "pos", "logp")], sig, window)
-      cand <- in_class[sub$lead]
-      lead_of_cand <- cl$lead[locus[match(cand, cl$member)]]
-      cand_ok <- cand != lead_of_cand &
-        .z_from_logp(d$logp[cand]) >
-          .max_ld_r(d$maf[cand], d$maf[lead_of_cand]) * .z_from_logp(d$logp[lead_of_cand]) + 2
-      idx <- c(idx, cand[!is.na(cand_ok) & cand_ok])
+.track_variants <- function(sumstats, clumps, sig_logp, window, allelic_series,
+                            suggestive = FALSE) {
+  rows <- if (suggestive) {
+    clumps$lead
+  } else {
+    clumps$lead[sumstats$logp[clumps$lead] >= sig_logp]
+  }
+  if (allelic_series && length(clumps$member)) {
+    locus_of <- clumps$locus_of
+    for (level in setdiff(levels(sumstats$class), "Unknown")) {
+      class_members <- clumps$member[sumstats$class[clumps$member] %in% level]
+      if (!length(class_members)) next
+      class_clumps <- .clump_loci(sumstats[class_members, c("chr", "pos", "logp")], sig_logp,
+                                  window)
+      candidates <- class_members[class_clumps$lead]
+      candidate_leads <- clumps$lead[locus_of[match(candidates, clumps$member)]]
+      beyond_ld <- candidates != candidate_leads &
+        .z_from_logp(sumstats$logp[candidates]) >
+          .max_ld_r(sumstats$maf[candidates], sumstats$maf[candidate_leads]) *
+            .z_from_logp(sumstats$logp[candidate_leads]) + 2
+      rows <- c(rows, candidates[!is.na(beyond_ld) & beyond_ld])
     }
   }
-  idx <- unique(idx)
-  out <- d[idx, c("chr", "pos", "x", "snp", "logp", "beta", "se", "maf", "class",
-                  "col", "stack")]
-  out$row <- idx
-  out$lead <- idx %in% cl$lead
-  out$strong <- out$logp >= sig
+  rows <- unique(rows)
+  out <- sumstats[rows, c("chr", "pos", "x", "snp", "logp", "beta", "se", "maf", "class",
+                          "col", "stack")]
+  out$row <- rows
+  out$lead <- rows %in% clumps$lead
+  out$strong <- out$logp >= sig_logp
   out[is.finite(out$beta) & is.finite(out$se), ]
 }
 
 # Every other variant drawn in colour (or as a ring, or as the grey base of a
 # tower) in the main panel, for `track_variants = "all"`: the same points get
 # the same look in both panels. Thinned to one point per cell of a fine grid.
-.track_cloud <- function(d, lead_rows, floor_logp, sig) {
-  i <- which(d$logp >= floor_logp & is.finite(d$beta) & is.finite(d$se))
-  i <- setdiff(i, lead_rows)
-  out <- d[i, c("x", "beta", "se", "class", "col", "stack", "logp", "in_strong_locus")]
-  out$tier <- factor(ifelse(out$logp >= sig, "gws",
+.track_cloud <- function(sumstats, lead_rows, floor_logp, sig_logp) {
+  rows <- which(sumstats$logp >= floor_logp & is.finite(sumstats$beta) &
+                  is.finite(sumstats$se))
+  rows <- setdiff(rows, lead_rows)
+  out <- sumstats[rows, c("x", "beta", "se", "class", "col", "stack", "logp",
+                          "in_strong_locus")]
+  out$tier <- factor(ifelse(out$logp >= sig_logp, "gws",
                             ifelse(out$in_strong_locus, "base", "suggestive")),
                      levels = c("base", "suggestive", "gws"))
   if (!nrow(out)) return(out)
@@ -447,37 +478,38 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 
 # Label table for the main panel. Labels of loci that are only suggestive are
 # set in a quieter ink than genome-wide significant ones.
-.locus_labels <- function(labels, label_col, d, leads, sig, build, max_labels) {
-  out <- .locus_label_text(labels, label_col, d, leads, build, max_labels)
-  out$colour <- ifelse(out$logp >= sig, .ink$primary, .ink$muted)
+.locus_labels <- function(labels, label_col, sumstats, leads, sig_logp, build, max_labels) {
+  out <- .locus_label_text(labels, label_col, sumstats, leads, build, max_labels)
+  out$colour <- ifelse(out$logp >= sig_logp, .ink$primary, .ink$muted)
   out
 }
 
-.locus_label_text <- function(labels, label_col, d, leads, build, max_labels) {
+.locus_label_text <- function(labels, label_col, sumstats, leads, build, max_labels) {
   empty <- data.frame(x = numeric(0), logp = numeric(0), label = character(0),
                       fontface = character(0), stringsAsFactors = FALSE)
   if (is.null(labels) || isFALSE(labels)) return(empty)
   if (is.data.frame(labels)) return(labels)   # already matched by .label_table()
-  lead <- utils::head(leads, max_labels)
-  if (!length(lead)) return(empty)
+  lead_rows <- utils::head(leads, max_labels)
+  if (!length(lead_rows)) return(empty)
   if (identical(labels, "nearest_gene")) {
-    txt <- nearest_gene(d$chr[lead], d$pos[lead], build = build)$gene
-    txt[is.na(txt)] <- .variant_id(d, lead)[is.na(txt)]
-    ff <- "italic"
+    label_text <- nearest_gene(sumstats$chr[lead_rows], sumstats$pos[lead_rows],
+                               build = build)$gene
+    label_text[is.na(label_text)] <- .variant_id(sumstats, lead_rows)[is.na(label_text)]
+    fontface <- "italic"
   } else if (identical(labels, "snp")) {
-    txt <- .variant_id(d, lead)
-    ff <- "plain"
+    label_text <- .variant_id(sumstats, lead_rows)
+    fontface <- "plain"
   } else {
-    txt <- as.character(d[[label_col]][lead])
-    ff <- "plain"
+    label_text <- as.character(sumstats[[label_col]][lead_rows])
+    fontface <- "plain"
   }
-  data.frame(x = d$x[lead], logp = d$logp[lead], label = txt, fontface = ff,
-             stringsAsFactors = FALSE)
+  data.frame(x = sumstats$x[lead_rows], logp = sumstats$logp[lead_rows], label = label_text,
+             fontface = fontface, stringsAsFactors = FALSE)
 }
 
 # A table of labels, matched to the data by variant ID or by position. Any
 # variant can be labelled, so this runs on every row, before thinning.
-.label_table <- function(labels, d, warn = TRUE) {
+.label_table <- function(labels, sumstats, warn = TRUE) {
   if (!"label" %in% names(labels)) {
     stop("A label data frame needs a `label` column.", call. = FALSE)
   }
@@ -485,14 +517,17 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
     stop("A label data frame needs a `snp` column, or `chr` and `pos` columns.",
          call. = FALSE)
   }
-  i <- .match_variants(labels, d)
-  if (warn && anyNA(i)) {
-    warning(sum(is.na(i)), " labelled variant(s) not found in the data.", call. = FALSE)
+  matched_rows <- .match_variants(labels, sumstats)
+  if (warn && anyNA(matched_rows)) {
+    warning(sum(is.na(matched_rows)), " labelled variant(s) not found in the data.",
+            call. = FALSE)
   }
-  ff <- if ("fontface" %in% names(labels)) as.character(labels$fontface) else "plain"
-  out <- data.frame(x = d$x[i], logp = d$logp[i], label = as.character(labels$label),
-                    fontface = rep_len(ff, length(i)), stringsAsFactors = FALSE)
-  out[!is.na(i), ]
+  fontface <- if ("fontface" %in% names(labels)) as.character(labels$fontface) else "plain"
+  out <- data.frame(x = sumstats$x[matched_rows], logp = sumstats$logp[matched_rows],
+                    label = as.character(labels$label),
+                    fontface = rep_len(fontface, length(matched_rows)),
+                    stringsAsFactors = FALSE)
+  out[!is.na(matched_rows), ]
 }
 
 # Chromosome numbers at the note size, the smallest text of the package: the
@@ -518,9 +553,9 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 }
 
 .band_layer <- function(layout) {
-  b <- layout[layout$index %% 2 == 0, ]
-  ggplot2::annotate("rect", xmin = b$start, xmax = b$end, ymin = -Inf, ymax = Inf,
-                    fill = .ink$band, colour = NA)
+  even_chromosomes <- layout[layout$index %% 2 == 0, ]
+  ggplot2::annotate("rect", xmin = even_chromosomes$start, xmax = even_chromosomes$end,
+                    ymin = -Inf, ymax = Inf, fill = .ink$band, colour = NA)
 }
 
 # Break the panel where the -log10(P) axis switches to its compressed scale
@@ -531,91 +566,104 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 }
 
 # "5e-08" -> plotmath for 5 x 10^-8
-.p_value_plotmath <- function(p) {
-  e <- floor(log10(p))
-  m <- signif(p / 10^e, 2)
-  if (m == 1) sprintf("10^%d", e) else sprintf("%s %%*%% 10^%d", format(m), e)
+.p_value_plotmath <- function(p_value) {
+  exponent <- floor(log10(p_value))
+  mantissa <- signif(p_value / 10^exponent, 2)
+  if (mantissa == 1) {
+    sprintf("10^%d", exponent)
+  } else {
+    sprintf("%s %%*%% 10^%d", format(mantissa), exponent)
+  }
 }
 
-# `d` is already thinned (see manhattan()); `max_logp` is the top before thinning.
+# `sumstats` is already thinned (see manhattan()); `max_logp` is the top before thinning.
 # With `down = TRUE` the panel hangs from its top edge (the lower half of a
 # Miami plot): -log10(P) is drawn negated and labelled as positive, which
 # keeps ggrepel's nudges and limits simple.
-.main_panel <- function(d, max_logp, layout, comp, sig, sugg, lab, cs, has_maf,
+.main_panel <- function(sumstats, max_logp, layout, logp_compression, sig_logp,
+                        suggestive_logp, locus_labels, colour_spec, has_maf,
                         label_angle, base_size, point_size, x_axis, floor_gap = 0,
                         down = FALSE, legend = TRUE, top_title = NULL) {
-  s <- if (down) -1 else 1
-  floor_logp <- sugg %||% sig
-  pd <- d[, c("x", "logp", "class", "col", "stack", "in_strong_locus")]
-  pd$y <- s * comp$f(pd$logp)
-  tower_base <- pd$logp >= floor_logp & pd$logp < sig & pd$in_strong_locus
-  noise <- pd[pd$logp < floor_logp | tower_base, ]
-  hits <- pd[pd$logp >= floor_logp & !tower_base, ]
-  hits$tier <- factor(ifelse(hits$logp >= sig, "gws", "suggestive"),
+  y_sign <- if (down) -1 else 1
+  floor_logp <- suggestive_logp %||% sig_logp
+  point_data <- sumstats[, c("x", "logp", "class", "col", "stack", "in_strong_locus")]
+  point_data$y <- y_sign * logp_compression$f(point_data$logp)
+  tower_base <- point_data$logp >= floor_logp & point_data$logp < sig_logp &
+    point_data$in_strong_locus
+  noise <- point_data[point_data$logp < floor_logp | tower_base, ]
+  hits <- point_data[point_data$logp >= floor_logp & !tower_base, ]
+  hits$tier <- factor(ifelse(hits$logp >= sig_logp, "gws", "suggestive"),
                       levels = c("gws", "suggestive"))
   hits <- hits[order(hits$stack), ]   # rarest last, i.e. on top
   strong <- hits[hits$tier == "gws", ]
   weak <- hits[hits$tier == "suggestive", ]
 
-  ytop <- comp$f(max_logp)
-  ymax <- max(ytop * 1.1, sig * 1.6)
-  yb <- .logp_breaks(comp, max_logp)
-  pts <- point_size * base_size / 10
+  y_top <- logp_compression$f(max_logp)
+  ymax <- max(y_top * 1.1, sig_logp * 1.6)
+  y_breaks <- .logp_breaks(logp_compression, max_logp)
+  point_scale <- point_size * base_size / 10
 
-  p <- ggplot2::ggplot() + .band_layer(layout)
-  if (!is.null(comp$at)) p <- p + .axis_break(s * comp$at, ymax)
-  p <- p +
+  plot <- ggplot2::ggplot() + .band_layer(layout)
+  if (!is.null(logp_compression$at)) {
+    plot <- plot + .axis_break(y_sign * logp_compression$at, ymax)
+  }
+  plot <- plot +
     ggplot2::geom_point(data = noise, ggplot2::aes(x = .data$x, y = .data$y),
-                        colour = .ink$noise, size = 0.45 * pts, stroke = 0)
-  if (!is.null(sugg)) {
-    p <- p + ggplot2::geom_hline(yintercept = s * sugg, colour = .ink$muted,
-                                 linewidth = 0.25, linetype = "13")
+                        colour = .ink$noise, size = 0.45 * point_scale, stroke = 0)
+  if (!is.null(suggestive_logp)) {
+    plot <- plot + ggplot2::geom_hline(yintercept = y_sign * suggestive_logp,
+                                       colour = .ink$muted, linewidth = 0.25,
+                                       linetype = "13")
   }
   # Suggestive hits are hollow rings in their frequency colour; genome-wide
   # significant hits are solid. Both map `shape` to the tier only to get a
   # legend entry for it.
-  p <- p +
-    ggplot2::geom_hline(yintercept = s * sig, colour = .ink$secondary, linewidth = 0.3,
-                        linetype = "22")
+  plot <- plot +
+    ggplot2::geom_hline(yintercept = y_sign * sig_logp, colour = .ink$secondary,
+                        linewidth = 0.3, linetype = "22")
   # With no hits at all there is nothing to colour (and empty manual scales
   # only produce warnings). Legend keys are drawn for every class, even one
   # with no hits in this panel (the other half of a Miami plot may have them).
-  if (nrow(hits)) p <- p +
+  if (nrow(hits)) plot <- plot +
     ggplot2::geom_point(data = weak, ggplot2::aes(x = .data$x, y = .data$y,
                                                   colour = .data$col, shape = .data$tier),
-                        fill = "white", stroke = 0.6 * pts, size = 1.45 * pts,
-                        show.legend = TRUE) +
+                        fill = "white", stroke = 0.6 * point_scale,
+                        size = 1.45 * point_scale, show.legend = TRUE) +
     ggplot2::geom_point(data = strong, ggplot2::aes(x = .data$x, y = .data$y,
                                                     fill = .data$col, shape = .data$tier),
-                        colour = "white", stroke = 0.25 * pts, size = 1.7 * pts,
-                        show.legend = TRUE) +
+                        colour = "white", stroke = 0.25 * point_scale,
+                        size = 1.7 * point_scale, show.legend = TRUE) +
     # The frequency legend comes from the solid points, or from the rings when
     # nothing is genome-wide significant.
-    (if (nrow(strong)) cs$fill(legend = legend && has_maf)) +
-    cs$colour(legend = legend && has_maf && !nrow(strong)) +
+    (if (nrow(strong)) colour_spec$fill(legend = legend && has_maf)) +
+    colour_spec$colour(legend = legend && has_maf && !nrow(strong)) +
     ggplot2::scale_shape_manual(
       values = c(gws = 21, suggestive = 21), limits = c("gws", "suggestive"),
-      labels = parse(text = paste("italic(P) <", vapply(10^-c(sig, sugg %||% sig), .p_value_plotmath, ""))),
+      labels = parse(text = paste("italic(P) <",
+                                  vapply(10^-c(sig_logp, suggestive_logp %||% sig_logp),
+                                         .p_value_plotmath, ""))),
       name = NULL,
-      guide = if (legend && !is.null(sugg)) {
+      guide = if (legend && !is.null(suggestive_logp)) {
         ggplot2::guide_legend(order = 2, override.aes = list(
           fill = c(.ink$secondary, "white"), colour = c("white", .ink$secondary),
           stroke = c(0.25, 0.6), size = c(3, 2.6)))
       } else "none"
     )
 
-  if (nrow(lab)) {
-    lab$y <- s * comp$f(lab$logp)
+  if (nrow(locus_labels)) {
+    locus_labels$y <- y_sign * logp_compression$f(locus_labels$logp)
     # Labels repel from every significant point, not just the labelled ones;
     # a coarse grid of hits is enough for that and keeps ggrepel fast.
-    near <- hits[.thin_points(hits$x, hits$y, below = Inf, nx = 600, ny_per_unit = 1), ]
-    rep <- rbind(lab[, c("x", "y", "label", "fontface", "colour")],
-                 data.frame(x = near$x, y = near$y, label = "", fontface = "plain",
-                            colour = .ink$primary))
-    common <- list(
-      data = rep, mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label,
-                                         fontface = .data$fontface),
-      colour = rep$colour, size = base_size * .text_size$label / ggplot2::.pt,
+    nearby_hits <- hits[.thin_points(hits$x, hits$y, below = Inf, nx = 600,
+                                     ny_per_unit = 1), ]
+    repel_data <- rbind(locus_labels[, c("x", "y", "label", "fontface", "colour")],
+                        data.frame(x = nearby_hits$x, y = nearby_hits$y, label = "",
+                                   fontface = "plain", colour = .ink$primary))
+    repel_args <- list(
+      data = repel_data,
+      mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label,
+                             fontface = .data$fontface),
+      colour = repel_data$colour, size = base_size * .text_size$label / ggplot2::.pt,
       family = .font_family(), min.segment.length = 0, segment.colour = .ink$muted, segment.size = 0.25,
       # A white halo keeps a label legible where it crosses a line or a point.
       bg.colour = "white", bg.r = 0.12, max.overlaps = Inf, seed = 42
@@ -623,30 +671,32 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
     # Labels stay above the lowest line any of them belongs to: suggestive
     # labels may sit between the two lines, beside their own peaks, rather
     # than being packed in above the significance line among the towers.
-    above <- (if (any(lab$logp < sig)) sugg else sig) + 0.03 * ymax
-    p <- p + if (label_angle == 0) {
-      do.call(ggrepel::geom_text_repel, c(common, list(
-        direction = "both", nudge_y = s * 0.04 * ymax,
-        ylim = if (down) c(NA, -above) else c(above, NA),
+    label_floor <- (if (any(locus_labels$logp < sig_logp)) suggestive_logp else sig_logp) +
+      0.03 * ymax
+    plot <- plot + if (label_angle == 0) {
+      do.call(ggrepel::geom_text_repel, c(repel_args, list(
+        direction = "both", nudge_y = y_sign * 0.04 * ymax,
+        ylim = if (down) c(NA, -label_floor) else c(label_floor, NA),
         box.padding = 0.4, point.padding = 0.15, force = 3)))
     } else {
-      do.call(ggrepel::geom_text_repel, c(common, list(
+      do.call(ggrepel::geom_text_repel, c(repel_args, list(
         angle = label_angle, hjust = if (down) 1 else 0, direction = "x",
-        nudge_y = s * 0.03 * ymax, box.padding = 0.1)))
+        nudge_y = y_sign * 0.03 * ymax, box.padding = 0.1)))
     }
   }
 
   # Threshold P-values are named on a right-hand axis, level with their lines,
   # where no data point can cover them.
-  lines_at <- c(sig, sugg)
-  lines_lab <- parse(text = vapply(10^-lines_at, .p_value_plotmath, ""))
-  p +
+  threshold_logps <- c(sig_logp, suggestive_logp)
+  threshold_labels <- parse(text = vapply(10^-threshold_logps, .p_value_plotmath, ""))
+  plot +
     .genome_x_scale(layout, labels = x_axis, top_title = top_title) +
     ggplot2::scale_y_continuous(
-      breaks = s * yb$at, labels = yb$labels,
+      breaks = y_sign * y_breaks$at, labels = y_breaks$labels,
       limits = if (down) c(-ymax, 0) else c(0, ymax),
       expand = ggplot2::expansion(mult = if (down) c(0, floor_gap) else c(floor_gap, 0)),
-      sec.axis = ggplot2::dup_axis(name = NULL, breaks = s * lines_at, labels = lines_lab)
+      sec.axis = ggplot2::dup_axis(name = NULL, breaks = y_sign * threshold_logps,
+                                   labels = threshold_labels)
     ) +
     ggplot2::labs(x = if (x_axis) "Chromosome" else NULL,
                   y = expression(-log[10](italic(P)))) +
@@ -666,22 +716,22 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
 # "mirror" (miami_plot()) draws two GWAS in one panel: |beta| of the rows with
 # `side` = 1 rises from the zero line, |beta| of those with `side` = -1 hangs
 # below it, on one shared axis.
-.effect_panel <- function(eff, cloud, layout, cs, mode, scale, log_or, allele,
-                          down, base_size, point_size) {
+.effect_panel <- function(track_leads, cloud, layout, colour_spec, mode, scale, log_or,
+                          allele, down, base_size, point_size) {
   mirror <- mode == "mirror"
   if (mode == "magnitude" || mirror) {
-    side <- if (mirror) eff$side else 1
-    m <- abs(eff$beta)
-    eff$y <- side * m
-    eff$lo <- side * pmax(m - 1.96 * eff$se, 0)
-    eff$hi <- side * (m + 1.96 * eff$se)
+    side <- if (mirror) track_leads$side else 1
+    magnitude <- abs(track_leads$beta)
+    track_leads$y <- side * magnitude
+    track_leads$ci_lower <- side * pmax(magnitude - 1.96 * track_leads$se, 0)
+    track_leads$ci_upper <- side * (magnitude + 1.96 * track_leads$se)
   } else {
-    eff$y <- eff$beta
-    eff$lo <- eff$beta - 1.96 * eff$se
-    eff$hi <- eff$beta + 1.96 * eff$se
+    track_leads$y <- track_leads$beta
+    track_leads$ci_lower <- track_leads$beta - 1.96 * track_leads$se
+    track_leads$ci_upper <- track_leads$beta + 1.96 * track_leads$se
   }
   if (is.null(cloud)) {
-    cloud <- data.frame(x = numeric(0), beta = numeric(0), col = eff$col[0],
+    cloud <- data.frame(x = numeric(0), beta = numeric(0), col = track_leads$col[0],
                         stack = numeric(0), side = numeric(0),
                         tier = factor(character(0), levels = c("base", "suggestive", "gws")))
   }
@@ -690,81 +740,90 @@ manhattan <- function(data, ..., build = c("GRCh38", "GRCh37"),
   } else if (mode == "magnitude") abs(cloud$beta) else cloud$beta
   # Room for every estimate, but don't let one very wide interval squash the
   # rest; intervals beyond the limits are clipped at the edge.
-  top <- max(min(max(abs(c(eff$lo, eff$hi))), 1.6 * max(abs(eff$y))),
+  top <- max(min(max(abs(c(track_leads$ci_lower, track_leads$ci_upper))),
+                 1.6 * max(abs(track_leads$y))),
              abs(cloud$y))
-  lim <- if (mode == "magnitude") c(0, top) else c(-top, top)
-  ax <- .effect_axis(abs(eff$y[eff$lead & eff$strong]), top, scale,
-                     max_estimate = max(abs(c(eff$y, cloud$y))))
-  breaks <- .track_breaks(ax, top, signed = mode != "magnitude", log_or = log_or)
-  breaks <- breaks[breaks >= lim[1]]
+  limits <- if (mode == "magnitude") c(0, top) else c(-top, top)
+  effect_axis_spec <- .effect_axis(abs(track_leads$y[track_leads$lead & track_leads$strong]),
+                                   top, scale,
+                                   max_estimate = max(abs(c(track_leads$y, cloud$y))))
+  breaks <- .track_breaks(effect_axis_spec, top, signed = mode != "magnitude",
+                          log_or = log_or)
+  breaks <- breaks[breaks >= limits[1]]
   # Hanging from the axis, the track's zero is the Manhattan's zero: label once.
   if (down) breaks <- breaks[breaks != 0]
-  pts <- point_size * base_size / 10
-  eff <- eff[order(eff$stack), ]
-  strong <- eff[eff$strong, ]
-  weak <- eff[!eff$strong, ]
+  point_scale <- point_size * base_size / 10
+  track_leads <- track_leads[order(track_leads$stack), ]
+  strong <- track_leads[track_leads$strong, ]
+  weak <- track_leads[!track_leads$strong, ]
   flagged <- strong[!is.null(strong$flag) & strong$flag, ]
 
-  ylab <- if (mode != "signed") {
+  y_title <- if (mode != "signed") {
     if (log_or) "OR (risk allele)" else quote(group("|", beta, "|"))
   } else {
-    allele_txt <- if (identical(allele, "minor")) "(minor allele)" else "(effect allele)"
-    if (log_or) paste("OR", allele_txt) else bquote(beta ~ .(allele_txt))
+    allele_text <- if (identical(allele, "minor")) "(minor allele)" else "(effect allele)"
+    if (log_or) paste("OR", allele_text) else bquote(beta ~ .(allele_text))
   }
 
   cloud <- cloud[order(cloud$tier, cloud$stack), ]
-  pts_small <- 0.95 * pts
+  small_point_size <- 0.95 * point_scale
 
-  p <- ggplot2::ggplot(eff) + .band_layer(layout)
+  plot <- ggplot2::ggplot(track_leads) + .band_layer(layout)
   # The same broken-axis mark as on the P-value axis.
-  p <- p + .effect_break(ax, top, signed = mode != "magnitude", axis = "y")
-  p +
+  plot <- plot + .effect_break(effect_axis_spec, top, signed = mode != "magnitude",
+                               axis = "y")
+  plot +
     ggplot2::geom_hline(yintercept = 0, colour = .ink$axis, linewidth = 0.4) +
     ggplot2::geom_point(data = cloud[cloud$tier == "base", ],
                         ggplot2::aes(x = .data$x, y = .data$y),
-                        colour = .ink$noise, size = 0.6 * pts, stroke = 0) +
+                        colour = .ink$noise, size = 0.6 * point_scale, stroke = 0) +
     ggplot2::geom_point(data = cloud[cloud$tier == "suggestive", ],
                         ggplot2::aes(x = .data$x, y = .data$y, colour = .data$col),
-                        shape = 1, stroke = 0.35 * pts, size = pts_small) +
+                        shape = 1, stroke = 0.35 * point_scale, size = small_point_size) +
     ggplot2::geom_point(data = cloud[cloud$tier == "gws", ],
                         ggplot2::aes(x = .data$x, y = .data$y, colour = .data$col),
-                        shape = 16, size = pts_small, alpha = 0.8) +
+                        shape = 16, size = small_point_size, alpha = 0.8) +
     ggplot2::geom_segment(ggplot2::aes(x = .data$x, xend = .data$x, y = 0, yend = .data$y),
                           colour = "#cfcec7", linewidth = 0.35) +
-    ggplot2::geom_segment(ggplot2::aes(x = .data$x, xend = .data$x, y = .data$lo,
-                                       yend = .data$hi, colour = .data$col),
+    ggplot2::geom_segment(ggplot2::aes(x = .data$x, xend = .data$x, y = .data$ci_lower,
+                                       yend = .data$ci_upper, colour = .data$col),
                           linewidth = 0.8, alpha = 0.55, lineend = "round") +
     ggplot2::geom_point(data = weak, ggplot2::aes(x = .data$x, y = .data$y, colour = .data$col),
-                        shape = 21, fill = "white", stroke = 0.55 * pts, size = 1.8 * pts) +
+                        shape = 21, fill = "white", stroke = 0.55 * point_scale,
+                        size = 1.8 * point_scale) +
     ggplot2::geom_point(data = strong, ggplot2::aes(x = .data$x, y = .data$y, fill = .data$col),
-                        shape = 21, colour = "white", stroke = 0.3 * pts, size = 2.1 * pts) +
+                        shape = 21, colour = "white", stroke = 0.3 * point_scale,
+                        size = 2.1 * point_scale) +
     # A lead variant whose effect disagrees with its own case/control allele
     # frequencies: a black ring around its point (see find_artifacts()).
     (if (nrow(flagged)) ggplot2::geom_point(
       data = flagged, ggplot2::aes(x = .data$x, y = .data$y),
-      shape = 1, colour = .ink$primary, stroke = 0.5 * pts, size = 3.7 * pts)) +
-    (if (nrow(strong)) cs$fill(legend = FALSE)) +   # no fill data, no fill scale
-    cs$colour() +
+      shape = 1, colour = .ink$primary, stroke = 0.5 * point_scale,
+      size = 3.7 * point_scale)) +
+    (if (nrow(strong)) colour_spec$fill(legend = FALSE)) +   # no fill data, no fill scale
+    colour_spec$colour() +
     .genome_x_scale(layout) +
     ggplot2::scale_y_continuous(
-      transform = .track_transform(ax$trans, down),
-      limits = lim, oob = scales::oob_squish, breaks = breaks,
+      transform = .track_transform(effect_axis_spec$trans, down),
+      limits = limits, oob = scales::oob_squish, breaks = breaks,
       # Both halves of a Miami plot are magnitudes: label them as such.
-      labels = function(b) .as_plotmath(.effect_labels(if (mirror) abs(b) else b, log_or)),
+      labels = function(tick_values) {
+        .as_plotmath(.effect_labels(if (mirror) abs(tick_values) else tick_values, log_or))
+      },
       expand = ggplot2::expansion(mult = c(0.06, 0.06))
     ) +
-    ggplot2::labs(x = "Chromosome", y = ylab) +
+    ggplot2::labs(x = "Chromosome", y = y_title) +
     theme_maffect(base_size = base_size) + .chr_axis_text(base_size) +
     ggplot2::theme(panel.grid.major.y = ggplot2::element_blank())
 }
 
 # The effect axis transform, optionally flipped so the track hangs down from
 # its zero line.
-.track_transform <- function(trans, down = FALSE) {
-  if (!down) return(trans)
+.track_transform <- function(axis_transform, down = FALSE) {
+  if (!down) return(axis_transform)
   scales::new_transform(
-    paste0(trans$name, "-down"),
-    transform = function(x) -trans$transform(x),
-    inverse = function(x) trans$inverse(-x)
+    paste0(axis_transform$name, "-down"),
+    transform = function(value) -axis_transform$transform(value),
+    inverse = function(value) axis_transform$inverse(-value)
   )
 }

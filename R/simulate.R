@@ -84,50 +84,53 @@ simulate_gwas <- function(n_variants = 1e6, n = 150000,
   build <- match.arg(build)
   if (!is.null(seed)) {
     if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
-      old <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
-      on.exit(assign(".Random.seed", old, envir = globalenv()), add = TRUE)
+      old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
+      on.exit(assign(".Random.seed", old_seed, envir = globalenv()), add = TRUE)
     } else {
       on.exit(rm(".Random.seed", envir = globalenv()), add = TRUE)
     }
     set.seed(seed)
   }
-  chr_len <- .chr_lengths[[build]][as.character(1:22)]
-  n_chr <- as.vector(stats::rmultinom(1, n_variants, chr_len))
-  chr <- rep(1:22, n_chr)
-  pos <- unlist(lapply(1:22, function(i) {
-    sort(sample.int(chr_len[[i]] - 200000L, n_chr[i]) + 100000L)
+  chr_lengths <- .chr_lengths[[build]][as.character(1:22)]
+  n_per_chr <- as.vector(stats::rmultinom(1, n_variants, chr_lengths))
+  chr <- rep(1:22, n_per_chr)
+  pos <- unlist(lapply(1:22, function(chrom) {
+    sort(sample.int(chr_lengths[[chrom]] - 200000L, n_per_chr[chrom]) + 100000L)
   }))
 
   # Allele frequency spectrum of a well-imputed or sequenced GWAS, down to
   # MAF ~ 0.025% (ultra-rare < 0.1%, rare 0.1-1%, low-frequency 1-5%, common).
-  u <- stats::runif(n_variants)
-  maf <- ifelse(u < 0.12, 10^stats::runif(n_variants, -3.6, -3),
-         ifelse(u < 0.40, 10^stats::runif(n_variants, -3, -2),
-         ifelse(u < 0.55, 10^stats::runif(n_variants, -2, log10(0.05)),
+  band_draw <- stats::runif(n_variants)
+  maf <- ifelse(band_draw < 0.12, 10^stats::runif(n_variants, -3.6, -3),
+         ifelse(band_draw < 0.40, 10^stats::runif(n_variants, -3, -2),
+         ifelse(band_draw < 0.55, 10^stats::runif(n_variants, -2, log10(0.05)),
                 stats::runif(n_variants, 0.05, 0.5))))
-  z <- stats::rnorm(n_variants, sd = sqrt(inflation))
+  z_score <- stats::rnorm(n_variants, sd = sqrt(inflation))
 
-  add_signal <- function(c_idx, zc, ld_scale) {
-    on <- which(chr == chr[c_idx])
-    win <- on[abs(pos[on] - pos[c_idx]) <= 1e6]
-    win <- win[win != c_idx]
-    d <- abs(pos[win] - pos[c_idx])
+  add_signal <- function(causal_index, causal_z, ld_scale) {
+    same_chr <- which(chr == chr[causal_index])
+    neighbours <- same_chr[abs(pos[same_chr] - pos[causal_index]) <= 1e6]
+    neighbours <- neighbours[neighbours != causal_index]
+    distance <- abs(pos[neighbours] - pos[causal_index])
     # A haplotype block of tight proxies with frequencies close to the causal.
-    block <- d < 1.5 * ld_scale & maf[win] >= 0.05 & stats::runif(length(win)) < 0.6
-    if (maf[c_idx] >= 0.05) {
-      maf[win[block]] <<- pmin(0.5, maf[c_idx] * exp(stats::rnorm(sum(block), 0, 0.08)))
+    block <- distance < 1.5 * ld_scale & maf[neighbours] >= 0.05 &
+      stats::runif(length(neighbours)) < 0.6
+    if (maf[causal_index] >= 0.05) {
+      maf[neighbours[block]] <<- pmin(0.5, maf[causal_index] * exp(stats::rnorm(sum(block), 0, 0.08)))
     }
-    f1 <- pmin(maf[win], maf[c_idx])
-    f2 <- pmax(maf[win], maf[c_idx])
-    r_max <- sqrt(f1 * (1 - f2) / (f2 * (1 - f1)))
-    r <- exp(-d / ld_scale) * stats::rbeta(length(win), 1.6, 1)
-    r[block] <- stats::runif(sum(block), 0.6, 1)
-    r <- r * r_max * ifelse(stats::runif(length(win)) < 0.15, -1, 1)
-    z[win] <<- z[win] * sqrt(1 - r^2) + r * zc
-    z[c_idx] <<- zc + stats::rnorm(1, 0, 0.3)
+    lower_freq <- pmin(maf[neighbours], maf[causal_index])
+    upper_freq <- pmax(maf[neighbours], maf[causal_index])
+    max_correlation <- sqrt(lower_freq * (1 - upper_freq) / (upper_freq * (1 - lower_freq)))
+    correlation <- exp(-distance / ld_scale) * stats::rbeta(length(neighbours), 1.6, 1)
+    correlation[block] <- stats::runif(sum(block), 0.6, 1)
+    correlation <- correlation * max_correlation *
+      ifelse(stats::runif(length(neighbours)) < 0.15, -1, 1)
+    z_score[neighbours] <<- z_score[neighbours] * sqrt(1 - correlation^2) + correlation * causal_z
+    z_score[causal_index] <<- causal_z + stats::rnorm(1, 0, 0.3)
     # The LD this signal was built with, as LDproxy would report it (r2 > 0.01).
-    keep <- r^2 > 0.01
-    ld_rows[[length(ld_rows) + 1L]] <<- list(a = c_idx, b = win[keep], r2 = r[keep]^2)
+    reported <- correlation^2 > 0.01
+    ld_rows[[length(ld_rows) + 1L]] <<- list(a = causal_index, b = neighbours[reported],
+                                             r2 = correlation[reported]^2)
   }
   ld_rows <- list()
 
@@ -136,58 +139,59 @@ simulate_gwas <- function(n_variants = 1e6, n = 150000,
   causal <- data.frame(gene = loci$gene, chr = rep(NA_character_, nrow(loci)),
                        pos = rep(NA_real_, nrow(loci)), maf = loci$maf, z = loci$z,
                        stringsAsFactors = FALSE)
-  for (k in seq_len(nrow(loci))) {
-    g <- genes[genes$gene == loci$gene[k], , drop = FALSE][1, ]
-    if (is.na(g$chr) || !g$chr %in% as.character(1:22)) next
-    on <- which(chr == as.integer(g$chr))
-    target <- g$start + stats::runif(1) * (g$end - g$start)
-    c_idx <- on[which.min(abs(pos[on] - target))]
-    maf[c_idx] <- loci$maf[k]
-    add_signal(c_idx, loci$z[k], stats::runif(1, 20e3, 100e3))
-    causal$chr[k] <- g$chr
-    causal$pos[k] <- pos[c_idx]
+  for (locus in seq_len(nrow(loci))) {
+    gene_row <- genes[genes$gene == loci$gene[locus], , drop = FALSE][1, ]
+    if (is.na(gene_row$chr) || !gene_row$chr %in% as.character(1:22)) next
+    same_chr <- which(chr == as.integer(gene_row$chr))
+    target_pos <- gene_row$start + stats::runif(1) * (gene_row$end - gene_row$start)
+    causal_index <- same_chr[which.min(abs(pos[same_chr] - target_pos))]
+    maf[causal_index] <- loci$maf[locus]
+    add_signal(causal_index, loci$z[locus], stats::runif(1, 20e3, 100e3))
+    causal$chr[locus] <- gene_row$chr
+    causal$pos[locus] <- pos[causal_index]
   }
 
   # Weak background signals, plus two lone rare variants of the kind that
   # usually turn out to be imputation artefacts.
-  for (k in seq_len(n_background)) {
-    c_idx <- sample.int(n_variants, 1)
-    maf[c_idx] <- stats::runif(1, 0.05, 0.5)
-    add_signal(c_idx, sample(c(-1, 1), 1) * stats::runif(1, 3.2, 5.0),
+  for (signal in seq_len(n_background)) {
+    causal_index <- sample.int(n_variants, 1)
+    maf[causal_index] <- stats::runif(1, 0.05, 0.5)
+    add_signal(causal_index, sample(c(-1, 1), 1) * stats::runif(1, 3.2, 5.0),
                stats::runif(1, 15e3, 60e3))
   }
-  for (k in 1:2) {
-    c_idx <- sample.int(n_variants, 1)
-    maf[c_idx] <- c(0.0004, 0.0015)[k]
-    z[c_idx] <- sample(c(-1, 1), 1) * stats::runif(1, 5.6, 6.2)
+  for (artefact in 1:2) {
+    causal_index <- sample.int(n_variants, 1)
+    maf[causal_index] <- c(0.0004, 0.0015)[artefact]
+    z_score[causal_index] <- sample(c(-1, 1), 1) * stats::runif(1, 5.6, 6.2)
   }
 
   se <- 1 / sqrt(2 * n * maf * (1 - maf)) * exp(stats::rnorm(n_variants, 0, 0.03))
   # Report most variants with the minor allele as the effect allele, as most
   # pipelines do (effect allele = ALT, usually the minor allele).
   minor_is_effect <- stats::runif(n_variants) < 0.8
-  z_eff <- ifelse(minor_is_effect, z, -z)
+  z_effect_allele <- ifelse(minor_is_effect, z_score, -z_score)
   bases <- c("A", "C", "G", "T")
-  a1 <- sample(bases, n_variants, replace = TRUE)
-  a2 <- bases[(match(a1, bases) + sample.int(3, n_variants, replace = TRUE) - 1L) %% 4L + 1L]
+  effect_allele <- sample(bases, n_variants, replace = TRUE)
+  other_allele <- bases[(match(effect_allele, bases) +
+                           sample.int(3, n_variants, replace = TRUE) - 1L) %% 4L + 1L]
 
   out <- data.frame(
     CHR = chr,
     BP = pos,
-    SNP = paste(chr, pos, a2, a1, sep = ":"),
-    A1 = a1,
-    A2 = a2,
+    SNP = paste(chr, pos, other_allele, effect_allele, sep = ":"),
+    A1 = effect_allele,
+    A2 = other_allele,
     EAF = signif(ifelse(minor_is_effect, maf, 1 - maf), 4),
-    BETA = signif(z_eff * se, 5),
+    BETA = signif(z_effect_allele * se, 5),
     SE = signif(se, 5),
-    P = signif(2 * stats::pnorm(-abs(z_eff)), 4),
+    P = signif(2 * stats::pnorm(-abs(z_effect_allele)), 4),
     stringsAsFactors = FALSE
   )
   attr(out, "causal") <- causal
-  a <- as.integer(unlist(lapply(ld_rows, function(s) rep(s$a, length(s$b)))))
-  b <- as.integer(unlist(lapply(ld_rows, `[[`, "b")))
-  attr(out, "ld") <- data.frame(CHR_A = chr[a], BP_A = pos[a], SNP_A = out$SNP[a],
-                                CHR_B = chr[b], BP_B = pos[b], SNP_B = out$SNP[b],
+  index_a <- as.integer(unlist(lapply(ld_rows, function(signal) rep(signal$a, length(signal$b)))))
+  index_b <- as.integer(unlist(lapply(ld_rows, `[[`, "b")))
+  attr(out, "ld") <- data.frame(CHR_A = chr[index_a], BP_A = pos[index_a], SNP_A = out$SNP[index_a],
+                                CHR_B = chr[index_b], BP_B = pos[index_b], SNP_B = out$SNP[index_b],
                                 R2 = round(as.numeric(unlist(lapply(ld_rows, `[[`, "r2"))), 4),
                                 stringsAsFactors = FALSE)
   out

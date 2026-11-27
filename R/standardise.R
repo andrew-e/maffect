@@ -48,89 +48,92 @@
 
 # Return the column of `data` to use for `field`: the user's choice if given,
 # otherwise the first alias that matches (case-insensitively), otherwise NULL.
-.find_column <- function(data, field, user = NULL) {
-  nms <- names(data)
-  if (!is.null(user)) {
-    if (!is.character(user) || length(user) != 1L || !user %in% nms) {
+.find_column <- function(data, field, user_column = NULL) {
+  column_names <- names(data)
+  if (!is.null(user_column)) {
+    if (!is.character(user_column) || length(user_column) != 1L ||
+        !user_column %in% column_names) {
       stop(sprintf("Column '%s' (given for `%s`) is not in the data.",
-                   paste(user, collapse = ", "), field), call. = FALSE)
+                   paste(user_column, collapse = ", "), field), call. = FALSE)
     }
-    return(user)
+    return(user_column)
   }
-  lower <- tolower(nms)
-  for (a in .aliases[[field]]) {
-    hit <- which(lower == a)
-    if (length(hit)) return(nms[hit[1L]])
+  lower_names <- tolower(column_names)
+  for (alias in .aliases[[field]]) {
+    matching <- which(lower_names == alias)
+    if (length(matching)) return(column_names[matching[1L]])
   }
   NULL
 }
 
-.normalise_chr <- function(x) {
+.normalise_chr <- function(chromosomes) {
   # Work on the distinct values only: tens of millions of rows, ~25 values.
-  f <- factor(x)
-  lev <- toupper(sub("^chr", "", trimws(levels(f)), ignore.case = TRUE))
-  lev[lev == "23"] <- "X"
-  lev[lev == "24"] <- "Y"
-  lev[lev == "25"] <- "XY"
-  lev[lev %in% c("26", "M")] <- "MT"
-  lev[as.integer(f)]
+  chr_factor <- factor(chromosomes)
+  chr_names <- toupper(sub("^chr", "", trimws(levels(chr_factor)), ignore.case = TRUE))
+  chr_names[chr_names == "23"] <- "X"
+  chr_names[chr_names == "24"] <- "Y"
+  chr_names[chr_names == "25"] <- "XY"
+  chr_names[chr_names %in% c("26", "M")] <- "MT"
+  chr_names[as.integer(chr_factor)]
 }
 
 .chr_pos_id <- function(chr, pos) {
   paste(chr, format(pos, scientific = FALSE, trim = TRUE), sep = ":")
 }
 
-# Variant IDs for rows `i` of standardised data: the data's own IDs, or, when
-# there was no ID column, "chr:pos" built for these rows only.
-.variant_id <- function(d, i = seq_len(nrow(d))) {
-  if ("snp" %in% names(attr(d, "columns"))) return(d$snp[i])
-  .chr_pos_id(d$chr[i], d$pos[i])
+# Variant IDs for rows `rows` of standardised data: the data's own IDs, or,
+# when there was no ID column, "chr:pos" built for these rows only.
+.variant_id <- function(sumstats, rows = seq_len(nrow(sumstats))) {
+  if ("snp" %in% names(attr(sumstats, "columns"))) return(sumstats$snp[rows])
+  .chr_pos_id(sumstats$chr[rows], sumstats$pos[rows])
 }
 
-# The row of standardised data `d` for each row of a table naming variants by
-# `snp` and/or `chr` + `pos` (NA where none). Variant IDs are matched first;
-# rows still unmatched are matched by position, compared as numbers, and only
-# among rows at a listed position, so that millions of positions are never
-# pasted into text. With `unique_pos = TRUE`, a position held by more than one
-# variant (in `d` or in the table) is ambiguous without alleles and stays NA.
-.match_variants <- function(tab, d, unique_pos = FALSE) {
-  i <- rep(NA_integer_, nrow(tab))
-  if ("snp" %in% names(tab)) {
-    s <- as.character(tab$snp)
-    s[s %in% c(".", "")] <- NA
-    i <- match(s, .variant_id(d), incomparables = NA)
+# The row of standardised data `sumstats` for each row of a table naming
+# variants by `snp` and/or `chr` + `pos` (NA where none). Variant IDs are
+# matched first; rows still unmatched are matched by position, compared as
+# numbers, and only among rows at a listed position, so that millions of
+# positions are never pasted into text. With `unique_pos = TRUE`, a position
+# held by more than one variant (in `sumstats` or in the table) is ambiguous
+# without alleles and stays NA.
+.match_variants <- function(variant_table, sumstats, unique_pos = FALSE) {
+  matched_rows <- rep(NA_integer_, nrow(variant_table))
+  if ("snp" %in% names(variant_table)) {
+    table_ids <- as.character(variant_table$snp)
+    table_ids[table_ids %in% c(".", "")] <- NA
+    matched_rows <- match(table_ids, .variant_id(sumstats), incomparables = NA)
   }
-  todo <- which(is.na(i))
-  if (length(todo) && all(c("chr", "pos") %in% names(tab))) {
-    pos <- as.numeric(tab$pos[todo])
-    key_t <- paste(.normalise_chr(tab$chr[todo]), pos)
-    cand <- which(d$pos %in% pos)
-    key_d <- paste(d$chr[cand], d$pos[cand])
-    j <- cand[match(key_t, key_d)]
+  unmatched <- which(is.na(matched_rows))
+  if (length(unmatched) && all(c("chr", "pos") %in% names(variant_table))) {
+    pos <- as.numeric(variant_table$pos[unmatched])
+    table_keys <- paste(.normalise_chr(variant_table$chr[unmatched]), pos)
+    candidates <- which(sumstats$pos %in% pos)
+    candidate_keys <- paste(sumstats$chr[candidates], sumstats$pos[candidates])
+    position_matches <- candidates[match(table_keys, candidate_keys)]
     if (unique_pos) {
-      all_t <- paste(.normalise_chr(tab$chr), as.numeric(tab$pos))
-      j[key_t %in% key_d[duplicated(key_d)] | key_t %in% all_t[duplicated(all_t)]] <- NA
+      all_table_keys <- paste(.normalise_chr(variant_table$chr), as.numeric(variant_table$pos))
+      position_matches[table_keys %in% candidate_keys[duplicated(candidate_keys)] |
+                         table_keys %in% all_table_keys[duplicated(all_table_keys)]] <- NA
     }
-    i[todo] <- j
+    matched_rows[unmatched] <- position_matches
   }
-  i
+  matched_rows
 }
 
 # -log10(P) from a z statistic, computed on the log scale so that it never
 # underflows (a z of 40 is P ~ 1e-350, below the smallest double).
-.logp_from_z <- function(z) {
-  -(stats::pnorm(-abs(z), log.p = TRUE) + log(2)) / log(10)
+.logp_from_z <- function(z_score) {
+  -(stats::pnorm(-abs(z_score), log.p = TRUE) + log(2)) / log(10)
 }
 
 # -log10(P) from P-values written as text in scientific notation, exact even
 # below the smallest double ("1.24e-652" -> 651.9). NA where not parseable.
-.logp_from_text <- function(x) {
-  x <- trimws(as.character(x))
-  ok <- grepl("^[0-9]*\\.?[0-9]+[eE][-+]?[0-9]+$", x)
-  out <- rep(NA_real_, length(x))
-  mant <- as.numeric(sub("[eE].*$", "", x[ok]))
-  expo <- as.numeric(sub("^.*[eE]", "", x[ok]))
-  out[ok] <- ifelse(mant > 0, -(log10(mant) + expo), NA_real_)
+.logp_from_text <- function(p_text) {
+  p_text <- trimws(as.character(p_text))
+  parseable <- grepl("^[0-9]*\\.?[0-9]+[eE][-+]?[0-9]+$", p_text)
+  out <- rep(NA_real_, length(p_text))
+  mantissa <- as.numeric(sub("[eE].*$", "", p_text[parseable]))
+  exponent <- as.numeric(sub("^.*[eE]", "", p_text[parseable]))
+  out[parseable] <- ifelse(mantissa > 0, -(log10(mantissa) + exponent), NA_real_)
   out
 }
 
@@ -213,7 +216,7 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
     stop("Column(s) not in the data: ", paste(missing_keep, collapse = ", "), call. = FALSE)
   }
 
-  col <- list(
+  columns <- list(
     chr = .find_column(data, "chr", chr),
     pos = .find_column(data, "pos", pos),
     p = .find_column(data, "p", p),
@@ -226,49 +229,51 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
     snp = .find_column(data, "snp", snp)
   )
   if (alleles || !is.null(ea) || !is.null(oa)) {
-    saige <- "af_allele2" %in% tolower(names(data))
-    find_allele <- function(field, user) {
-      if (is.null(user) && saige) NULL else .find_column(data, field, user)
+    is_saige <- "af_allele2" %in% tolower(names(data))
+    find_allele <- function(field, user_column) {
+      if (is.null(user_column) && is_saige) NULL else .find_column(data, field, user_column)
     }
-    col$ea <- find_allele("ea", ea)
-    col$oa <- find_allele("oa", oa)
+    columns$ea <- find_allele("ea", ea)
+    columns$oa <- find_allele("oa", oa)
   }
   if (ccafs) {
-    col$af_case <- .find_column(data, "af_case", NULL)
-    col$af_ctrl <- .find_column(data, "af_ctrl", NULL)
+    columns$af_case <- .find_column(data, "af_case", NULL)
+    columns$af_ctrl <- .find_column(data, "af_ctrl", NULL)
     # Both or neither: one frequency alone cannot be checked against anything.
-    if (is.null(col$af_case) || is.null(col$af_ctrl)) {
-      col$af_case <- col$af_ctrl <- NULL
+    if (is.null(columns$af_case) || is.null(columns$af_ctrl)) {
+      columns$af_case <- columns$af_ctrl <- NULL
     }
   }
-  if (is.null(col$chr) || is.null(col$pos)) {
+  if (is.null(columns$chr) || is.null(columns$pos)) {
     stop("Could not find chromosome and position columns; name them with ",
          "`chr =` and `pos =`.", call. = FALSE)
   }
-  if (is.null(col$p) && is.null(col$log10p)) {
+  if (is.null(columns$p) && is.null(columns$log10p)) {
     stop("Could not find a P-value column; name it with `p =` (or `log10p =`).",
          call. = FALSE)
   }
   # REGENIE writes one row per test (ADD, DOM, REC, ...) when asked for more
   # than the additive model; mixing them would plot each variant several times.
-  test_col <- names(data)[tolower(names(data)) == "test"]
-  if (length(test_col) == 1L) {
-    tests <- unique(data[[test_col]])
+  test_column <- names(data)[tolower(names(data)) == "test"]
+  if (length(test_column) == 1L) {
+    tests <- unique(data[[test_column]])
     if (length(tests) > 1L && "ADD" %in% tests) {
       if (!quiet) message("Keeping the additive (TEST == \"ADD\") rows of ", length(tests), " tests.")
-      data <- data[data[[test_col]] %in% "ADD", , drop = FALSE]
+      data <- data[data[[test_column]] %in% "ADD", , drop = FALSE]
     }
   }
-  n <- nrow(data)
-  num <- function(name) if (is.null(name)) rep(NA_real_, n) else as.numeric(data[[name]])
+  n_rows <- nrow(data)
+  numeric_column <- function(column_name) {
+    if (is.null(column_name)) rep(NA_real_, n_rows) else as.numeric(data[[column_name]])
+  }
 
   out <- data.frame(
-    chr = .normalise_chr(data[[col$chr]]),
-    pos = num(col$pos),
+    chr = .normalise_chr(data[[columns$chr]]),
+    pos = numeric_column(columns$pos),
     stringsAsFactors = FALSE
   )
-  out$snp <- if (!is.null(col$snp)) {
-    as.character(data[[col$snp]])
+  out$snp <- if (!is.null(columns$snp)) {
+    as.character(data[[columns$snp]])
   } else if (ids) {
     .chr_pos_id(out$chr, out$pos)
   } else {
@@ -276,92 +281,94 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
   }
 
   # Effect size: beta, or log(OR).
-  out$beta <- if (!is.null(col$beta)) num(col$beta) else if (!is.null(col$or)) log(num(col$or)) else NA_real_
-  out$se <- num(col$se)
+  out$beta <- if (!is.null(columns$beta)) numeric_column(columns$beta) else
+    if (!is.null(columns$or)) log(numeric_column(columns$or)) else NA_real_
+  out$se <- numeric_column(columns$se)
 
   # Allele frequency: MAF directly, or folded from the effect allele frequency.
-  eaf_v <- num(col$eaf)
-  out$maf <- if (!is.null(col$maf)) num(col$maf) else eaf_v
+  eaf_values <- numeric_column(columns$eaf)
+  out$maf <- if (!is.null(columns$maf)) numeric_column(columns$maf) else eaf_values
   out$maf <- pmin(out$maf, 1 - out$maf)
-  flip <- if (effect_allele == "minor" && !is.null(col$eaf)) !is.na(eaf_v) & eaf_v > 0.5
+  flip <- if (effect_allele == "minor" && !is.null(columns$eaf)) !is.na(eaf_values) & eaf_values > 0.5
   if (!is.null(flip)) out$beta[flip] <- -out$beta[flip]
-  if (!is.null(col$af_case)) {
+  if (!is.null(columns$af_case)) {
     # Frequencies of the effect (tested) allele among cases and among
     # controls, folded to the same orientation as beta (the minor allele where
     # the effect allele frequency says it is), so that the crude odds ratio
     # computed from them is comparable with the reported estimate.
-    fold <- function(v) if (is.null(flip)) v else ifelse(flip, 1 - v, v)
-    out$af_case <- fold(num(col$af_case))
-    out$af_ctrl <- fold(num(col$af_ctrl))
+    fold <- function(freq) if (is.null(flip)) freq else ifelse(flip, 1 - freq, freq)
+    out$af_case <- fold(numeric_column(columns$af_case))
+    out$af_ctrl <- fold(numeric_column(columns$af_ctrl))
   }
-  if (!is.null(col$ea) && !is.null(col$oa)) {
-    a1 <- toupper(as.character(data[[col$ea]]))
-    a2 <- toupper(as.character(data[[col$oa]]))
+  if (!is.null(columns$ea) && !is.null(columns$oa)) {
+    effect_alleles <- toupper(as.character(data[[columns$ea]]))
+    other_alleles <- toupper(as.character(data[[columns$oa]]))
     # A PLINK 2 A1 column can equal REF: then the other allele is unknown.
-    same <- !is.na(a1) & a1 == a2
-    a1[same] <- NA
-    a2[same] <- NA
+    same_allele <- !is.na(effect_alleles) & effect_alleles == other_alleles
+    effect_alleles[same_allele] <- NA
+    other_alleles[same_allele] <- NA
     if (!is.null(flip)) {
-      tmp <- a1[flip]
-      a1[flip] <- a2[flip]
-      a2[flip] <- tmp
+      flipped_effect_alleles <- effect_alleles[flip]
+      effect_alleles[flip] <- other_alleles[flip]
+      other_alleles[flip] <- flipped_effect_alleles
     }
-    out$allele <- a1
-    out$other_allele <- a2
+    out$allele <- effect_alleles
+    out$other_allele <- other_alleles
   }
 
   # -log10(P). Prefer an explicit -log10 column; otherwise transform P. P-values
   # too small for a double (they read as zero) are recovered exactly from their
   # text if the column was read as text, and otherwise from beta / se.
-  if (!is.null(col$log10p)) {
-    out$logp <- num(col$log10p)
+  if (!is.null(columns$log10p)) {
+    out$logp <- numeric_column(columns$log10p)
     # A column of log10(P) (mostly negative) rather than -log10(P). Counting
     # is much faster than a median on millions of rows.
     if (mean(out$logp < 0, na.rm = TRUE) > 0.5) {
       out$logp <- -out$logp
-      if (!quiet) message("Column '", col$log10p, "' holds log10(P); using its negative.")
+      if (!quiet) message("Column '", columns$log10p, "' holds log10(P); using its negative.")
     }
   } else {
-    raw <- data[[col$p]]
-    pv <- if (is.numeric(raw)) raw else suppressWarnings(as.numeric(as.character(raw)))
-    if (any(pv < 0 | pv > 1, na.rm = TRUE)) {
-      stop(sprintf("Column '%s' has values outside [0, 1]; if it holds -log10(P), pass it as `log10p =`.", col$p),
+    raw_p <- data[[columns$p]]
+    p_values <- if (is.numeric(raw_p)) raw_p else suppressWarnings(as.numeric(as.character(raw_p)))
+    if (any(p_values < 0 | p_values > 1, na.rm = TRUE)) {
+      stop(sprintf("Column '%s' has values outside [0, 1]; if it holds -log10(P), pass it as `log10p =`.", columns$p),
            call. = FALSE)
     }
-    out$logp <- -log10(pv)
-    zero <- which(pv == 0)
-    if (length(zero) && (is.character(raw) || is.factor(raw))) {
-      out$logp[zero] <- .logp_from_text(raw[zero])
-      zero <- zero[is.na(out$logp[zero])]
+    out$logp <- -log10(p_values)
+    zero_rows <- which(p_values == 0)
+    if (length(zero_rows) && (is.character(raw_p) || is.factor(raw_p))) {
+      out$logp[zero_rows] <- .logp_from_text(raw_p[zero_rows])
+      zero_rows <- zero_rows[is.na(out$logp[zero_rows])]
     }
-    if (length(zero)) {
-      z <- out$beta[zero] / out$se[zero]
-      ok <- is.finite(z)
-      out$logp[zero[ok]] <- .logp_from_z(z[ok])
-      if (!all(ok)) {
-        out$logp[zero[!ok]] <- -log10(.Machine$double.xmin)
-        warning(sum(!ok), " P-values of exactly 0 could not be recovered from ",
+    if (length(zero_rows)) {
+      z_score <- out$beta[zero_rows] / out$se[zero_rows]
+      recoverable <- is.finite(z_score)
+      out$logp[zero_rows[recoverable]] <- .logp_from_z(z_score[recoverable])
+      if (!all(recoverable)) {
+        out$logp[zero_rows[!recoverable]] <- -log10(.Machine$double.xmin)
+        warning(sum(!recoverable), " P-values of exactly 0 could not be recovered from ",
                 "beta/se and were set to 1e-308.", call. = FALSE)
       }
     }
   }
 
-  for (k in keep) out[[k]] <- data[[k]]
+  for (keep_column in keep) out[[keep_column]] <- data[[keep_column]]
 
-  ok <- out$chr %in% .chr_levels & is.finite(out$pos) & is.finite(out$logp)
-  if (any(!ok)) {
-    if (!quiet) message("Dropped ", sum(!ok), " variants with missing or non-standard chromosome, position or P-value.")
-    out <- out[ok, , drop = FALSE]
+  is_valid <- out$chr %in% .chr_levels & is.finite(out$pos) & is.finite(out$logp)
+  if (any(!is_valid)) {
+    if (!quiet) message("Dropped ", sum(!is_valid), " variants with missing or non-standard chromosome, position or P-value.")
+    out <- out[is_valid, , drop = FALSE]
   }
   rownames(out) <- NULL
-  used <- unlist(col[!vapply(col, is.null, logical(1))])
-  if (!quiet) message("Using columns: ", paste(sprintf("%s = %s", names(used), used), collapse = ", "))
-  attr(out, "columns") <- used
+  used_columns <- unlist(columns[!vapply(columns, is.null, logical(1))])
+  if (!quiet) message("Using columns: ", paste(sprintf("%s = %s", names(used_columns), used_columns),
+                                                collapse = ", "))
+  attr(out, "columns") <- used_columns
   attr(out, "has_effect") <- any(is.finite(out$beta)) && any(is.finite(out$se))
   attr(out, "has_maf") <- any(is.finite(out$maf))
-  attr(out, "has_ccaf") <- !is.null(col$af_case)
-  attr(out, "effect_scale") <- if (is.null(col$beta) && !is.null(col$or)) "log_or" else "beta"
-  attr(out, "effect_allele") <- if (effect_allele == "minor" && !is.null(col$eaf)) "minor" else "as_is"
+  attr(out, "has_ccaf") <- !is.null(columns$af_case)
+  attr(out, "effect_scale") <- if (is.null(columns$beta) && !is.null(columns$or)) "log_or" else "beta"
+  attr(out, "effect_allele") <- if (effect_allele == "minor" && !is.null(columns$eaf)) "minor" else "as_is"
   class(out) <- c("maffect_sumstats", class(out))
   out
 }

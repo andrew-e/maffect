@@ -50,88 +50,95 @@ volcano_plot <- function(data, ..., build = c("GRCh38", "GRCh37"), threshold = 5
   effect_scale <- match.arg(effect_scale)
   label_col <- if (is.character(labels) && length(labels) == 1L &&
                     !labels %in% c("nearest_gene", "snp")) labels
-  d <- .standardise(data, ..., keep = label_col, ids = FALSE, ccafs = TRUE)
-  if (!isTRUE(attr(d, "has_effect"))) {
+  sumstats <- .standardise(data, ..., keep = label_col, ids = FALSE, ccafs = TRUE)
+  if (!isTRUE(attr(sumstats, "has_effect"))) {
     stop("volcano_plot() needs effect size and standard error columns; ",
          "name them with `beta =` (or `or =`) and `se =`.", call. = FALSE)
   }
-  sig <- -log10(threshold)
+  sig_logp <- -log10(threshold)
   if (!is.null(suggestive) && suggestive <= threshold) {
     stop("`suggestive` must be a larger P-value than `threshold`.", call. = FALSE)
   }
-  sugg <- if (!is.null(suggestive)) -log10(suggestive)
-  floor_logp <- sugg %||% sig
-  has_maf <- isTRUE(attr(d, "has_maf"))
+  suggestive_logp <- if (!is.null(suggestive)) -log10(suggestive)
+  floor_logp <- suggestive_logp %||% sig_logp
+  has_maf <- isTRUE(attr(sumstats, "has_maf"))
   if (!has_maf) message("No allele frequency column found; hits are drawn in one colour.")
-  log_or <- identical(attr(d, "effect_scale"), "log_or")
-  allele <- attr(d, "effect_allele")
+  log_or <- identical(attr(sumstats, "effect_scale"), "log_or")
+  allele <- attr(sumstats, "effect_allele")
 
-  d <- d[is.finite(d$beta), ]   # a variant with no estimate has no place on the x axis
-  d$x <- d$beta
-  max_logp <- max(d$logp)
+  # a variant with no estimate has no place on the x axis
+  sumstats <- sumstats[is.finite(sumstats$beta), ]
+  sumstats$x <- sumstats$beta
+  max_logp <- max(sumstats$logp)
   # A table of labels can name any variant, so it is matched before thinning.
-  if (is.data.frame(labels)) labels <- .label_table(labels, d)
+  if (is.data.frame(labels)) labels <- .label_table(labels, sumstats)
 
   # The effect axis is set by the lead effects, as on manhattan()'s track.
-  cl <- .clump_loci(d, floor_logp, window)
-  lead_abs <- abs(d$beta[cl$lead[d$logp[cl$lead] >= sig]])
-  top <- max(abs(d$beta))
-  ax <- .effect_axis(lead_abs, top, effect_scale, max_estimate = top)
+  clumps <- .clump_loci(sumstats, floor_logp, window)
+  lead_abs <- abs(sumstats$beta[clumps$lead[sumstats$logp[clumps$lead] >= sig_logp]])
+  top <- max(abs(sumstats$beta))
+  effect_axis_spec <- .effect_axis(lead_abs, top, effect_scale, max_estimate = top)
 
   # Thin the grey cloud on the axis as drawn, then work on far fewer rows.
   # Every hit survives (.thin_points() only drops points below `floor_logp`), so the
   # lead variants are carried through as a flag.
-  keep <- .thin_points(ax$trans$transform(d$x), d$logp, below = floor_logp)
-  d$lead <- FALSE
-  d$lead[cl$lead] <- TRUE
-  d <- d[keep, ]
-  leads <- which(d$lead)
-  leads <- .label_order(leads, d$logp[leads], abs(d$beta[leads]))
+  keep <- .thin_points(effect_axis_spec$trans$transform(sumstats$x), sumstats$logp,
+                       below = floor_logp)
+  sumstats$lead <- FALSE
+  sumstats$lead[clumps$lead] <- TRUE
+  sumstats <- sumstats[keep, ]
+  leads <- which(sumstats$lead)
+  leads <- .label_order(leads, sumstats$logp[leads], abs(sumstats$beta[leads]))
   # Lead variants whose effects disagree with their own case/control allele
   # frequencies (see find_artifacts()), marked with a ring among the hits.
-  d$flag <- seq_len(nrow(d)) %in% .artifact_flags(d, threshold, window, build)
+  sumstats$flag <- seq_len(nrow(sumstats)) %in%
+    .artifact_flags(sumstats, threshold, window, build)
 
-  cp <- .class_palette(d, has_maf, maf_breaks, colours, floor_logp)
-  d$class <- cp$class
-  cs <- .colour_spec(d, has_maf, "binned", cp$pal, NULL, floor_logp)
-  d$col <- cs$values
-  d$stack <- cs$stack
+  class_palette <- .class_palette(sumstats, has_maf, maf_breaks, colours, floor_logp)
+  sumstats$class <- class_palette$class
+  colour_spec <- .colour_spec(sumstats, has_maf, "binned", class_palette$pal, NULL, floor_logp)
+  sumstats$col <- colour_spec$values
+  sumstats$stack <- colour_spec$stack
 
-  comp <- .logp_compressor(max_logp, sig, y_compress)
-  d$y <- comp$f(d$logp)
+  logp_compression <- .logp_compressor(max_logp, sig_logp, y_compress)
+  sumstats$y <- logp_compression$f(sumstats$logp)
   # The cloud stays grey. Tinting it by frequency class shows each class's fan,
   # but tints calm enough not to compete with the hits can't be told apart with
   # colour blindness (deutan delta-E 3.9 between the aqua and orange tints).
-  noise <- d[d$logp < floor_logp, ]
-  hits <- d[d$logp >= floor_logp, ]
-  hits$tier <- factor(ifelse(hits$logp >= sig, "gws", "suggestive"),
+  noise <- sumstats[sumstats$logp < floor_logp, ]
+  hits <- sumstats[sumstats$logp >= floor_logp, ]
+  hits$tier <- factor(ifelse(hits$logp >= sig_logp, "gws", "suggestive"),
                       levels = c("gws", "suggestive"))
-  ymax <- max(comp$f(max_logp) * 1.1, sig * 1.6)
-  pts <- point_size * base_size / 10
+  y_max <- max(logp_compression$f(max_logp) * 1.1, sig_logp * 1.6)
+  point_scale <- point_size * base_size / 10
 
-  lab <- .locus_labels(labels, label_col, d, leads, sig, build, max_labels)
-  lab$y <- comp$f(lab$logp)
-  near <- hits[.thin_points(ax$trans$transform(hits$x), hits$y, below = Inf, nx = 600,
-                     ny_per_unit = 1), ]
+  locus_labels <- .locus_labels(labels, label_col, sumstats, leads, sig_logp, build,
+                                max_labels)
+  locus_labels$y <- logp_compression$f(locus_labels$logp)
+  nearby_hits <- hits[.thin_points(effect_axis_spec$trans$transform(hits$x), hits$y,
+                                   below = Inf, nx = 600, ny_per_unit = 1), ]
 
-  p <- ggplot2::ggplot()
-  if (!is.null(comp$at)) p <- p + .axis_break(comp$at, ymax)
-  p +
+  plot <- ggplot2::ggplot()
+  if (!is.null(logp_compression$at)) {
+    plot <- plot + .axis_break(logp_compression$at, y_max)
+  }
+  plot +
     ggplot2::geom_vline(xintercept = 0, colour = .ink$axis, linewidth = 0.4) +
     ggplot2::geom_point(data = noise, ggplot2::aes(x = .data$x, y = .data$y),
-                        colour = .ink$noise, size = 0.45 * pts, stroke = 0) +
-    .effect_break(ax, top, signed = TRUE, axis = "x") +
-    .threshold_lines(sig, sugg) +
-    .hit_layers(hits, cs, legend = has_maf, sig, sugg, pts) +
-    .repel_labels(lab, near, base_size, nudge_y = 0.04 * ymax,
-                  ylim = c(sig + 0.03 * ymax, NA)) +
+                        colour = .ink$noise, size = 0.45 * point_scale, stroke = 0) +
+    .effect_break(effect_axis_spec, top, signed = TRUE, axis = "x") +
+    .threshold_lines(sig_logp, suggestive_logp) +
+    .hit_layers(hits, colour_spec, legend = has_maf, sig_logp, suggestive_logp, point_scale) +
+    .repel_labels(locus_labels, nearby_hits, base_size, nudge_y = 0.04 * y_max,
+                  ylim = c(sig_logp + 0.03 * y_max, NA)) +
     ggplot2::scale_x_continuous(
-      transform = ax$trans, limits = c(-top, top),
-      breaks = .track_breaks(ax, top, signed = TRUE, log_or = log_or, roomy = TRUE),
-      labels = function(b) .as_plotmath(.effect_labels(b, log_or)),
+      transform = effect_axis_spec$trans, limits = c(-top, top),
+      breaks = .track_breaks(effect_axis_spec, top, signed = TRUE, log_or = log_or,
+                             roomy = TRUE),
+      labels = function(effect_breaks) .as_plotmath(.effect_labels(effect_breaks, log_or)),
       expand = ggplot2::expansion(mult = 0.03)
     ) +
-    .logp_axis(comp, max_logp, ymax, sig, sugg) +
+    .logp_axis(logp_compression, max_logp, y_max, sig_logp, suggestive_logp) +
     ggplot2::labs(x = .effect_title(signed = TRUE, log_or, allele),
                   y = expression(-log[10](italic(P)))) +
     theme_maffect(base_size = base_size) + .legend_on_top(base_size) +

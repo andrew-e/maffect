@@ -78,104 +78,114 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
   signed <- effects == "signed"
   label_col <- if (is.character(labels) && length(labels) == 1L &&
                     !labels %in% c("nearest_gene", "snp")) labels
-  d <- .standardise(data, ..., keep = label_col, ids = FALSE, ccafs = TRUE)
-  if (!isTRUE(attr(d, "has_effect"))) {
+  sumstats <- .standardise(data, ..., keep = label_col, ids = FALSE, ccafs = TRUE)
+  if (!isTRUE(attr(sumstats, "has_effect"))) {
     stop("effect_vs_maf() needs effect size and standard error columns; ",
          "name them with `beta =` (or `or =`) and `se =`.", call. = FALSE)
   }
-  if (!isTRUE(attr(d, "has_maf"))) {
+  if (!isTRUE(attr(sumstats, "has_maf"))) {
     stop("effect_vs_maf() needs an allele frequency column; ",
          "name it with `maf =` or `eaf =`.", call. = FALSE)
   }
-  sig <- -log10(threshold)
+  sig_logp <- -log10(threshold)
   if (!is.null(suggestive) && suggestive <= threshold) {
     stop("`suggestive` must be a larger P-value than `threshold`.", call. = FALSE)
   }
-  sugg <- if (!is.null(suggestive)) -log10(suggestive)
-  floor_logp <- sugg %||% sig
-  log_or <- identical(attr(d, "effect_scale"), "log_or")
-  allele <- attr(d, "effect_allele")
+  suggestive_logp <- if (!is.null(suggestive)) -log10(suggestive)
+  floor_logp <- suggestive_logp %||% sig_logp
+  log_or <- identical(attr(sumstats, "effect_scale"), "log_or")
+  allele <- attr(sumstats, "effect_allele")
 
-  d <- d[is.finite(d$beta) & is.finite(d$maf) & d$maf > 0, ]
+  sumstats <- sumstats[is.finite(sumstats$beta) & is.finite(sumstats$maf) & sumstats$maf > 0, ]
   # The typical standard error's constant, from every variant that has an SE,
   # before any thinning (see .detection_boundary()).
-  c_se <- if (detection) .typical_se_constant(d)
-  d$y <- if (signed) d$beta else abs(d$beta)
+  se_constant <- if (detection) .typical_se_constant(sumstats)
+  sumstats$y <- if (signed) sumstats$beta else abs(sumstats$beta)
   # Rows are tracked by index while labels are matched (a table of labels can
   # name any variant, so it is matched before thinning).
-  d$x <- seq_len(nrow(d))
-  if (is.data.frame(labels)) labels <- .label_table(labels, d)
-  cl <- .clump_loci(d, floor_logp, window)
-  gws_leads <- cl$lead[d$logp[cl$lead] >= sig]
-  lab <- .locus_labels(labels, label_col, d,
-                       .label_order(gws_leads, abs(d$beta[gws_leads]), d$logp[gws_leads]),
-                       sig, build, max_labels)
-  lab$y <- d$y[lab$x]
-  lab$x <- log10(d$maf[lab$x])
+  sumstats$x <- seq_len(nrow(sumstats))
+  if (is.data.frame(labels)) labels <- .label_table(labels, sumstats)
+  clumps <- .clump_loci(sumstats, floor_logp, window)
+  gws_leads <- clumps$lead[sumstats$logp[clumps$lead] >= sig_logp]
+  locus_labels <- .locus_labels(labels, label_col, sumstats,
+                                .label_order(gws_leads, abs(sumstats$beta[gws_leads]),
+                                             sumstats$logp[gws_leads]),
+                                sig_logp, build, max_labels)
+  locus_labels$y <- sumstats$y[locus_labels$x]
+  locus_labels$x <- log10(sumstats$maf[locus_labels$x])
 
-  top <- max(abs(d$y))
-  ax <- .effect_axis(abs(d$beta[gws_leads]), top, effect_scale, max_estimate = top)
-  lim <- if (signed) c(-top, top) else c(0, top)
+  top <- max(abs(sumstats$y))
+  effect_axis_spec <- .effect_axis(abs(sumstats$beta[gws_leads]), top, effect_scale,
+                                   max_estimate = top)
+  y_limits <- if (signed) c(-top, top) else c(0, top)
 
   # Frequency goes on the x axis as log10(MAF), labelled in percent. Thin the
   # grey cloud on the axes as drawn.
-  d$x <- log10(d$maf)
-  low <- which(d$logp < floor_logp)
-  yt <- ax$trans$transform(d$y[low])
-  ys <- (yt - min(yt)) / max(diff(range(yt)), 1e-12) * 1500
-  keep <- c(low[.thin_points(d$x[low], ys, below = Inf, nx = 3000, ny_per_unit = 1)],
-            which(d$logp >= floor_logp))
-  d <- d[sort(keep), ]
+  sumstats$x <- log10(sumstats$maf)
+  cloud_rows <- which(sumstats$logp < floor_logp)
+  y_transformed <- effect_axis_spec$trans$transform(sumstats$y[cloud_rows])
+  y_scaled <- (y_transformed - min(y_transformed)) /
+    max(diff(range(y_transformed)), 1e-12) * 1500
+  keep <- c(cloud_rows[.thin_points(sumstats$x[cloud_rows], y_scaled, below = Inf, nx = 3000,
+                                    ny_per_unit = 1)],
+            which(sumstats$logp >= floor_logp))
+  sumstats <- sumstats[sort(keep), ]
   # Lead variants whose effects disagree with their own case/control allele
   # frequencies (see find_artifacts()), marked with a ring among the hits.
-  d$flag <- seq_len(nrow(d)) %in% .artifact_flags(d, threshold, window, build)
+  sumstats$flag <- seq_len(nrow(sumstats)) %in%
+    .artifact_flags(sumstats, threshold, window, build)
 
-  noise <- d[d$logp < floor_logp, ]
-  hits <- d[d$logp >= floor_logp, ]
-  hits$tier <- factor(ifelse(hits$logp >= sig, "gws", "suggestive"),
+  noise <- sumstats[sumstats$logp < floor_logp, ]
+  hits <- sumstats[sumstats$logp >= floor_logp, ]
+  hits$tier <- factor(ifelse(hits$logp >= sig_logp, "gws", "suggestive"),
                       levels = c("gws", "suggestive"))
   # One colour for the hits: frequency is the x axis.
   hits$class <- factor(rep("all", nrow(hits)))
-  cs <- .colour_spec(hits, FALSE, "binned", c(all = maf_colours(1)), NULL, floor_logp)
-  hits$col <- cs$values
-  hits$stack <- cs$stack
-  near <- hits[.thin_points(hits$x, ax$trans$transform(hits$y), below = Inf, nx = 600,
-                     ny_per_unit = 30), ]
-  pts <- point_size * base_size / 10
+  colour_spec <- .colour_spec(hits, FALSE, "binned", c(all = maf_colours(1)), NULL, floor_logp)
+  hits$col <- colour_spec$values
+  hits$stack <- colour_spec$stack
+  nearby_hits <- hits[.thin_points(hits$x, effect_axis_spec$trans$transform(hits$y),
+                                   below = Inf, nx = 600, ny_per_unit = 30), ]
+  point_scale <- point_size * base_size / 10
 
   # Frequency classes as alternating bands, rarest at the left.
-  lo <- 10^floor(min(d$x))
-  edges <- log10(sort(unique(c(lo, maf_breaks[maf_breaks > lo & maf_breaks < 0.5], 0.5))))
-  bands <- data.frame(xmin = edges[-length(edges)], xmax = edges[-1])
+  min_maf <- 10^floor(min(sumstats$x))
+  band_edges <- log10(sort(unique(c(min_maf, maf_breaks[maf_breaks > min_maf & maf_breaks < 0.5],
+                                    0.5))))
+  bands <- data.frame(xmin = band_edges[-length(band_edges)], xmax = band_edges[-1])
   bands <- bands[seq_len(nrow(bands)) %% 2 == 0, ]
-  breaks <- sort(unique(c(10^seq(log10(lo), -1), maf_breaks, 0.5)))
-  breaks <- breaks[breaks >= lo & breaks <= 0.5]
+  breaks <- sort(unique(c(10^seq(log10(min_maf), -1), maf_breaks, 0.5)))
+  breaks <- breaks[breaks >= min_maf & breaks <= 0.5]
 
   # The detection boundary, over the drawn frequency range and on the axis.
-  bnd <- if (detection) .detection_boundary(c_se, lo, threshold, power, signed)
-  bnd <- .clip_boundary(bnd, top)
+  boundary <- if (detection) {
+    .detection_boundary(se_constant, min_maf, threshold, power, signed)
+  }
+  boundary <- .clip_boundary(boundary, top)
 
   ggplot2::ggplot() +
     ggplot2::annotate("rect", xmin = bands$xmin, xmax = bands$xmax, ymin = -Inf, ymax = Inf,
                       fill = .ink$band, colour = NA) +
     ggplot2::geom_hline(yintercept = 0, colour = .ink$axis, linewidth = 0.4) +
     ggplot2::geom_point(data = noise, ggplot2::aes(x = .data$x, y = .data$y),
-                        colour = .ink$noise, size = 0.45 * pts, stroke = 0) +
-    .effect_break(ax, top, signed = signed, axis = "y") +
-    .boundary_layers(bnd) +
-    .hit_layers(hits, cs, legend = FALSE, sig, sugg, pts) +
-    .repel_labels(lab, near, base_size) +
+                        colour = .ink$noise, size = 0.45 * point_scale, stroke = 0) +
+    .effect_break(effect_axis_spec, top, signed = signed, axis = "y") +
+    .boundary_layers(boundary) +
+    .hit_layers(hits, colour_spec, legend = FALSE, sig_logp, suggestive_logp, point_scale) +
+    .repel_labels(locus_labels, nearby_hits, base_size) +
     ggplot2::scale_x_continuous(
-      limits = log10(c(lo, 0.5)), breaks = log10(breaks), expand = ggplot2::expansion(mult = 0.02),
+      limits = log10(c(min_maf, 0.5)), breaks = log10(breaks),
+      expand = ggplot2::expansion(mult = 0.02),
       labels = paste0(format(breaks * 100, drop0trailing = TRUE, trim = TRUE,
                              scientific = FALSE), "%")
     ) +
     ggplot2::scale_y_continuous(
-      transform = ax$trans, limits = lim, oob = scales::oob_squish,
-      breaks = .track_breaks(ax, top, signed = signed, log_or = log_or, roomy = TRUE),
-      labels = function(b) .as_plotmath(.effect_labels(b, log_or)),
+      transform = effect_axis_spec$trans, limits = y_limits, oob = scales::oob_squish,
+      breaks = .track_breaks(effect_axis_spec, top, signed = signed, log_or = log_or,
+                             roomy = TRUE),
+      labels = function(effect_breaks) .as_plotmath(.effect_labels(effect_breaks, log_or)),
       expand = ggplot2::expansion(mult = c(if (signed) 0.04 else 0.01, 0.04)),
-      sec.axis = .boundary_axis(bnd)
+      sec.axis = .boundary_axis(boundary)
     ) +
     ggplot2::labs(x = "Minor allele frequency", y = .effect_title(signed, log_or, allele)) +
     theme_maffect(base_size = base_size) + .legend_on_top(base_size) +
@@ -191,28 +201,30 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
 # estimated as the median of SE x sqrt(2 f (1 - f)) over the variants that have
 # an SE, so it absorbs the sample size, the case/control balance and the
 # calibration of the test as actually run, rather than an idealised study.
-.typical_se_constant <- function(d) {
-  ok <- is.finite(d$se) & is.finite(d$maf) & d$maf > 0
-  if (!any(ok)) return(NA_real_)
-  stats::median(d$se[ok] * sqrt(2 * d$maf[ok] * (1 - d$maf[ok])))
+.typical_se_constant <- function(sumstats) {
+  usable <- is.finite(sumstats$se) & is.finite(sumstats$maf) & sumstats$maf > 0
+  if (!any(usable)) return(NA_real_)
+  stats::median(sumstats$se[usable] *
+                  sqrt(2 * sumstats$maf[usable] * (1 - sumstats$maf[usable])))
 }
 
-# The detection boundary over the frequency range [lo, 0.5]: the smallest
+# The detection boundary over the frequency range [min_maf, 0.5]: the smallest
 # effect this study could detect at each frequency, at each of the given
 # powers, (z(1 - alpha/2) + z(power)) x c / sqrt(2 f (1 - f)), with alpha the
 # significance threshold. Mirrored about zero for signed effects. One curve
 # per power (and side), distinguished by `curve`.
-.detection_boundary <- function(c_se, lo, threshold, power, signed) {
-  if (!is.finite(c_se)) return(NULL)
-  f <- 10^seq(log10(lo), log10(0.5), length.out = 200)
-  se <- c_se / sqrt(2 * f * (1 - f))   # the typical SE at each frequency
+.detection_boundary <- function(se_constant, min_maf, threshold, power, signed) {
+  if (!is.finite(se_constant)) return(NULL)
+  freq <- 10^seq(log10(min_maf), log10(0.5), length.out = 200)
+  se <- se_constant / sqrt(2 * freq * (1 - freq))   # the typical SE at each frequency
   sides <- if (signed) c(1, -1) else 1
   curves <- unlist(
-    lapply(sort(power), function(p) {
-      z <- stats::qnorm(1 - threshold / 2) + stats::qnorm(p)
-      lapply(sides, function(s) {
-        data.frame(curve = paste(p, s, sep = "-"), power = p, side = s,
-                   x = log10(f), y = s * z * se, stringsAsFactors = FALSE)
+    lapply(sort(power), function(power_level) {
+      z_multiplier <- stats::qnorm(1 - threshold / 2) + stats::qnorm(power_level)
+      lapply(sides, function(side) {
+        data.frame(curve = paste(power_level, side, sep = "-"), power = power_level,
+                   side = side, x = log10(freq), y = side * z_multiplier * se,
+                   stringsAsFactors = FALSE)
       })
     }),
     recursive = FALSE
@@ -223,30 +235,31 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
 # The boundary where it is on the axis: a curve that rises past the top of the
 # effect axis (at the rare end) stops at the panel's edge, rather than being
 # squished flat along it, which would read as a boundary that levels off.
-.clip_boundary <- function(bnd, top) {
-  if (is.null(bnd)) return(NULL)
-  out <- lapply(split(bnd, bnd$curve), function(b) {
-    over <- abs(b$y) > top
-    if (!any(over)) return(b)
-    if (all(over)) return(NULL)
+.clip_boundary <- function(boundary, top) {
+  if (is.null(boundary)) return(NULL)
+  clipped <- lapply(split(boundary, boundary$curve), function(curve) {
+    above_top <- abs(curve$y) > top
+    if (!any(above_top)) return(curve)
+    if (all(above_top)) return(NULL)
     # The curve falls with frequency: it meets the edge after its last point
     # above it.
-    i <- max(which(over))
-    t <- (abs(b$y[i]) - top) / (abs(b$y[i]) - abs(b$y[i + 1]))
-    edge <- b[i, ]
-    edge$x <- b$x[i] + t * (b$x[i + 1] - b$x[i])
-    edge$y <- sign(b$y[i]) * top
-    rbind(edge, b[!over, ])
+    last_above <- max(which(above_top))
+    fraction <- (abs(curve$y[last_above]) - top) /
+      (abs(curve$y[last_above]) - abs(curve$y[last_above + 1]))
+    edge <- curve[last_above, ]
+    edge$x <- curve$x[last_above] + fraction * (curve$x[last_above + 1] - curve$x[last_above])
+    edge$y <- sign(curve$y[last_above]) * top
+    rbind(edge, curve[!above_top, ])
   })
-  out <- do.call(rbind, out)
-  if (is.null(out) || !nrow(out)) NULL else out
+  clipped <- do.call(rbind, clipped)
+  if (is.null(clipped) || !nrow(clipped)) NULL else clipped
 }
 
 # The boundary's curve(s), over the cloud.
-.boundary_layers <- function(bnd) {
-  if (is.null(bnd)) return(NULL)
+.boundary_layers <- function(boundary) {
+  if (is.null(boundary)) return(NULL)
   ggplot2::geom_line(
-    data = bnd, ggplot2::aes(x = .data$x, y = .data$y, group = .data$curve),
+    data = boundary, ggplot2::aes(x = .data$x, y = .data$y, group = .data$curve),
     colour = .ink$secondary, linewidth = 0.35
   )
 }
@@ -254,10 +267,10 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
 # Each power is named in the right-hand margin, level with the common end of
 # its curve (where it sits lowest), as the P-values of the significance lines
 # are on the other plots: there no hit can cover it.
-.boundary_axis <- function(bnd) {
-  if (is.null(bnd)) return(ggplot2::waiver())
-  up <- bnd[bnd$side == 1, ]
-  lab <- up[!duplicated(up$power, fromLast = TRUE), ]
-  ggplot2::dup_axis(name = NULL, breaks = lab$y,
-                    labels = sprintf("%g%% power", 100 * lab$power))
+.boundary_axis <- function(boundary) {
+  if (is.null(boundary)) return(ggplot2::waiver())
+  upper_curves <- boundary[boundary$side == 1, ]
+  curve_ends <- upper_curves[!duplicated(upper_curves$power, fromLast = TRUE), ]
+  ggplot2::dup_axis(name = NULL, breaks = curve_ends$y,
+                    labels = sprintf("%g%% power", 100 * curve_ends$power))
 }

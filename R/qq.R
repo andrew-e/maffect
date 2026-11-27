@@ -63,16 +63,16 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
   if (!is.character(by) || is.na(by)) {
     stop("`by` must be \"maf\", \"none\" or a column name.", call. = FALSE)
   }
-  d <- .standardise(data, ..., ids = FALSE)
-  if (!by %in% c("maf", "none", names(d))) {
+  sumstats <- .standardise(data, ..., ids = FALSE)
+  if (!by %in% c("maf", "none", names(sumstats))) {
     stop(sprintf(paste0("`by` must be \"maf\", \"none\" or a column of the standardised ",
                         "data (%s). To use another column of `data`, keep it too: ",
-                        "`keep = \"%s\"`."), paste(names(d), collapse = ", "), by),
+                        "`keep = \"%s\"`."), paste(names(sumstats), collapse = ", "), by),
          call. = FALSE)
   }
-  sig <- -log10(threshold)
-  logp <- d$logp
-  if (by == "maf" && !isTRUE(attr(d, "has_maf"))) {
+  sig_logp <- -log10(threshold)
+  logp <- sumstats$logp
+  if (by == "maf" && !isTRUE(attr(sumstats, "has_maf"))) {
     message("No allele frequency column found; drawing one curve for all variants.")
     by <- "none"
   }
@@ -99,134 +99,158 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
   # stays distinguishable with colour blindness); more get a panel each.
   facet <- FALSE
   if (by == "none") {
-    cls <- factor(rep("all", length(logp)))
-    pal <- c(all = (colours %||% maf_colours(1))[1])
+    variant_stratum <- factor(rep("all", length(logp)))
+    palette <- c(all = (colours %||% maf_colours(1))[1])
   } else {
-    v <- if (by == "maf") NULL else d[[by]]
-    cls <- if (by == "maf") {
-      .maf_classes(d$maf, maf_breaks)
+    by_values <- if (by == "maf") NULL else sumstats[[by]]
+    variant_stratum <- if (by == "maf") {
+      .maf_classes(sumstats$maf, maf_breaks)
     } else if (by == "chr") {
-      factor(v, intersect(.chr_levels, unique(v)))
-    } else if (is.factor(v)) {
-      droplevels(v)
+      factor(by_values, intersect(.chr_levels, unique(by_values)))
+    } else if (is.factor(by_values)) {
+      droplevels(by_values)
     } else {
-      factor(v)
+      factor(by_values)
     }
-    n <- nlevels(cls)
-    if (n > 30) {
+    n_strata <- nlevels(variant_stratum)
+    if (n_strata > 30) {
       stop(sprintf("`by = \"%s\"` gives %d groups, too many to draw; bin a continuous column first.",
-                   by, n), call. = FALSE)
+                   by, n_strata), call. = FALSE)
     }
-    facet <- n > 4
-    pal <- if (facet) rep(maf_colours(1), n) else colours %||% maf_colours(n)
-    if (length(pal) < n) stop("`colours` needs ", n, " colours.", call. = FALSE)
-    pal <- stats::setNames(pal[seq_len(n)], levels(cls))
-    if (anyNA(cls)) {
-      cls <- factor(cls, levels = c(levels(cls), "Unknown"))
-      cls[is.na(cls)] <- "Unknown"
-      pal <- c(pal, Unknown = if (facet) maf_colours(1) else .ink$unknown)
+    facet <- n_strata > 4
+    palette <- if (facet) rep(maf_colours(1), n_strata) else colours %||% maf_colours(n_strata)
+    if (length(palette) < n_strata) stop("`colours` needs ", n_strata, " colours.", call. = FALSE)
+    palette <- stats::setNames(palette[seq_len(n_strata)], levels(variant_stratum))
+    if (anyNA(variant_stratum)) {
+      variant_stratum <- factor(variant_stratum, levels = c(levels(variant_stratum), "Unknown"))
+      variant_stratum[is.na(variant_stratum)] <- "Unknown"
+      palette <- c(palette, Unknown = if (facet) maf_colours(1) else .ink$unknown)
     }
   }
 
   # Expected -log10(P) of the k-th smallest of n uniform P-values, within each
   # class: sort once by class, then by P.
-  g <- as.integer(cls)
-  n_k <- tabulate(g, nlevels(cls))
-  o <- order(g, -logp, method = "radix")
-  lp <- logp[o]
-  g <- g[o]
-  start <- c(0, cumsum(n_k))
-  expected <- -log10((seq_along(lp) - start[g] - 0.5) / n_k[g])
+  stratum_index <- as.integer(variant_stratum)
+  stratum_size <- tabulate(stratum_index, nlevels(variant_stratum))
+  sort_order <- order(stratum_index, -logp, method = "radix")
+  sorted_logp <- logp[sort_order]
+  stratum_index <- stratum_index[sort_order]
+  block_start <- c(0, cumsum(stratum_size))
+  expected <- -log10((seq_along(sorted_logp) - block_start[stratum_index] - 0.5) /
+                       stratum_size[stratum_index])
 
   # Genomic inflation, from the median P-value: overall, and per class from the
   # middle of each class's sorted block.
-  lam <- .lambda_gc(stats::median(logp))
-  lam_k <- vapply(seq_along(n_k), function(j) {
-    n <- n_k[j]
-    if (!n) return(NA_real_)
-    s <- start[j]
-    .lambda_gc(if (n %% 2) lp[s + (n + 1) / 2] else (lp[s + n / 2] + lp[s + n / 2 + 1]) / 2)
+  lambda_all <- .lambda_gc(stats::median(logp))
+  stratum_lambda <- vapply(seq_along(stratum_size), function(level_index) {
+    size <- stratum_size[level_index]
+    if (!size) return(NA_real_)
+    offset <- block_start[level_index]
+    .lambda_gc(if (size %% 2) {
+      sorted_logp[offset + (size + 1) / 2]
+    } else {
+      (sorted_logp[offset + size / 2] + sorted_logp[offset + size / 2 + 1]) / 2
+    })
   }, 0)
 
-  max_logp <- max(lp)
-  comp <- .logp_compressor(max_logp, sig, y_compress)
-  keep <- .thin_points(expected, lp, below = sig, group = g)
-  pd <- data.frame(x = expected[keep], y = comp$f(lp[keep]),
-                   cls = factor(levels(cls)[g[keep]], levels(cls)), g = g[keep])
+  max_logp <- max(sorted_logp)
+  logp_compression <- .logp_compressor(max_logp, sig_logp, y_compress)
+  keep <- .thin_points(expected, sorted_logp, below = sig_logp, group = stratum_index)
+  point_data <- data.frame(x = expected[keep], y = logp_compression$f(sorted_logp[keep]),
+                           cls = factor(levels(variant_stratum)[stratum_index[keep]],
+                                        levels(variant_stratum)),
+                           g = stratum_index[keep])
   # Rarest drawn last (on top); unknown frequency first (underneath).
-  pd <- pd[order(ifelse(pd$cls %in% "Unknown", 0L, pd$g)), ]
+  point_data <- point_data[order(ifelse(point_data$cls %in% "Unknown", 0L, point_data$g)), ]
 
-  present <- levels(cls)[n_k > 0]
-  bands <- do.call(rbind, lapply(which(n_k > 0), function(j) {
-    k <- unique(round(10^seq(0, log10(n_k[j]), length.out = 500)))
-    data.frame(cls = levels(cls)[j], x = -log10((k - 0.5) / n_k[j]),
-               lo = comp$f(-log10(stats::qbeta(0.975, k, n_k[j] - k + 1))),
-               hi = comp$f(-log10(stats::qbeta(0.025, k, n_k[j] - k + 1))))
+  present <- levels(variant_stratum)[stratum_size > 0]
+  bands <- do.call(rbind, lapply(which(stratum_size > 0), function(level_index) {
+    rank <- unique(round(10^seq(0, log10(stratum_size[level_index]), length.out = 500)))
+    data.frame(cls = levels(variant_stratum)[level_index],
+               x = -log10((rank - 0.5) / stratum_size[level_index]),
+               ci_lower = logp_compression$f(-log10(
+                 stats::qbeta(0.975, rank, stratum_size[level_index] - rank + 1))),
+               ci_upper = logp_compression$f(-log10(
+                 stats::qbeta(0.025, rank, stratum_size[level_index] - rank + 1))))
   }))
-  xmax <- max(expected)
-  diagonal <- data.frame(x = seq(0, xmax, length.out = 200))
-  diagonal$y <- comp$f(diagonal$x)
-  ymax <- max(comp$f(max_logp), comp$f(sig), xmax) * 1.06
-  yb <- .logp_breaks(comp, max_logp)
-  pts <- point_size * base_size / 10
+  x_max <- max(expected)
+  diagonal <- data.frame(x = seq(0, x_max, length.out = 200))
+  diagonal$y <- logp_compression$f(diagonal$x)
+  y_max <- max(logp_compression$f(max_logp), logp_compression$f(sig_logp), x_max) * 1.06
+  y_breaks <- .logp_breaks(logp_compression, max_logp)
+  point_scale <- point_size * base_size / 10
 
-  fmt <- function(v) formatC(v, format = "f", digits = 3)
+  format_lambda <- function(value) formatC(value, format = "f", digits = 3)
   # Per-class lambda only where it is precise enough to read (SE ~ 2.3/sqrt(n)):
   # in the legend, or in each panel's title.
-  show_lam <- lambda & n_k >= 1000
-  leg_lab <- .maf_legend_labels(present)
-  if (any(show_lam)) {
-    leg_lab <- as.expression(lapply(seq_along(present), function(i) {
-      j <- match(present[i], levels(cls))
-      if (!show_lam[j]) leg_lab[[i]] else bquote(.(leg_lab[[i]]) ~~~ lambda == .(fmt(lam_k[j])))
+  show_stratum_lambda <- lambda & stratum_size >= 1000
+  legend_labels <- .maf_legend_labels(present)
+  if (any(show_stratum_lambda)) {
+    legend_labels <- as.expression(lapply(seq_along(present), function(position) {
+      level_index <- match(present[position], levels(variant_stratum))
+      if (!show_stratum_lambda[level_index]) {
+        legend_labels[[position]]
+      } else {
+        bquote(.(legend_labels[[position]]) ~~~
+                 lambda == .(format_lambda(stratum_lambda[level_index])))
+      }
     }))
   }
   if (facet) {
-    strip <- vapply(present, function(l) {
-      j <- match(l, levels(cls))
-      paste0(.plotmath_string(l), if (show_lam[j]) paste0(" ~~~ lambda == '", fmt(lam_k[j]), "'"))
+    strip <- vapply(present, function(level) {
+      level_index <- match(level, levels(variant_stratum))
+      paste0(.plotmath_string(level),
+             if (show_stratum_lambda[level_index]) {
+               paste0(" ~~~ lambda == '", format_lambda(stratum_lambda[level_index]), "'")
+             })
     }, "")
-    pd$strip <- factor(strip[as.character(pd$cls)], levels = unname(strip))
+    point_data$strip <- factor(strip[as.character(point_data$cls)], levels = unname(strip))
     bands$strip <- factor(strip[as.character(bands$cls)], levels = unname(strip))
   }
 
-  p <- ggplot2::ggplot()
+  plot <- ggplot2::ggplot()
   if (ci) {
-    p <- p + ggplot2::geom_ribbon(
-      data = bands, ggplot2::aes(x = .data$x, ymin = .data$lo, ymax = .data$hi, group = .data$cls),
+    plot <- plot + ggplot2::geom_ribbon(
+      data = bands, ggplot2::aes(x = .data$x, ymin = .data$ci_lower, ymax = .data$ci_upper, group = .data$cls),
       fill = .ink$noise, alpha = 0.2, colour = NA)
   }
-  if (!is.null(comp$at)) p <- p + .axis_break(comp$at, ymax)
-  p <- p +
+  if (!is.null(logp_compression$at)) plot <- plot + .axis_break(logp_compression$at, y_max)
+  plot <- plot +
     ggplot2::geom_line(data = diagonal, ggplot2::aes(x = .data$x, y = .data$y),
                        colour = .ink$secondary, linewidth = 0.35) +
-    ggplot2::geom_hline(yintercept = sig, colour = .ink$secondary, linewidth = 0.3,
+    ggplot2::geom_hline(yintercept = sig_logp, colour = .ink$secondary, linewidth = 0.3,
                         linetype = "22") +
-    ggplot2::geom_point(data = pd, ggplot2::aes(x = .data$x, y = .data$y, colour = .data$cls),
-                        size = 0.9 * pts, stroke = 0) +
+    ggplot2::geom_point(data = point_data,
+                        ggplot2::aes(x = .data$x, y = .data$y, colour = .data$cls),
+                        size = 0.9 * point_scale, stroke = 0) +
     ggplot2::scale_colour_manual(
-      values = pal, limits = present, labels = leg_lab,
+      values = palette, limits = present, labels = legend_labels,
       name = if (by == "maf") "Minor allele frequency" else by,
       guide = if (by != "none" && !facet) {
         ggplot2::guide_legend(nrow = if (length(present) > 2) 2 else 1, byrow = TRUE,
-                              override.aes = list(size = 2.6 * pts))
+                              override.aes = list(size = 2.6 * point_scale))
       } else "none"
     )
   if (facet) {
-    p <- p + ggplot2::facet_wrap(~strip, labeller = ggplot2::label_parsed)
-    if (lambda) p <- p + ggplot2::labs(subtitle = bquote(lambda[GC] == .(fmt(lam)) ~ "for all variants"))
+    plot <- plot + ggplot2::facet_wrap(~strip, labeller = ggplot2::label_parsed)
+    if (lambda) {
+      plot <- plot +
+        ggplot2::labs(subtitle = bquote(lambda[GC] == .(format_lambda(lambda_all)) ~
+                                          "for all variants"))
+    }
   } else if (lambda) {
-    p <- p + ggplot2::annotate("text", x = 0, y = ymax, hjust = 0, vjust = 1, parse = TRUE,
-                               label = sprintf("lambda[GC] == '%s'", fmt(lam)),
-                               size = base_size * .text_size$legend / ggplot2::.pt, colour = .ink$primary,
-                               family = .font_family())
+    plot <- plot + ggplot2::annotate("text", x = 0, y = y_max, hjust = 0, vjust = 1, parse = TRUE,
+                                     label = sprintf("lambda[GC] == '%s'",
+                                                     format_lambda(lambda_all)),
+                                     size = base_size * .text_size$legend / ggplot2::.pt,
+                                     colour = .ink$primary, family = .font_family())
   }
-  p +
-    ggplot2::scale_x_continuous(limits = c(0, xmax * 1.02), expand = ggplot2::expansion(0)) +
+  plot +
+    ggplot2::scale_x_continuous(limits = c(0, x_max * 1.02), expand = ggplot2::expansion(0)) +
     ggplot2::scale_y_continuous(
-      breaks = yb$at, labels = yb$labels, limits = c(0, ymax),
+      breaks = y_breaks$at, labels = y_breaks$labels, limits = c(0, y_max),
       expand = ggplot2::expansion(0),
-      sec.axis = ggplot2::dup_axis(name = NULL, breaks = sig,
+      sec.axis = ggplot2::dup_axis(name = NULL, breaks = sig_logp,
                                    labels = parse(text = .p_value_plotmath(threshold)))
     ) +
     ggplot2::labs(x = expression(Expected ~ -log[10](italic(P))),

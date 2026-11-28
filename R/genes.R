@@ -24,10 +24,13 @@
 # Genes overlapping chr:start-end, from the bundled table for `build` or a
 # custom table (columns chr, start, end, gene and optionally strand).
 .genes_in_window <- function(chr, start, end, build, genes = NULL) {
-  g <- genes %||% .gene_table(build)
-  g <- g[.norm_chr(g$chr) == chr & g$end >= start & g$start <= end, , drop = FALSE]
-  data.frame(gene = as.character(g$gene), start = as.numeric(g$start), end = as.numeric(g$end),
-             strand = if (is.null(g$strand)) rep("+", nrow(g)) else as.character(g$strand),
+  window_genes <- genes %||% .gene_table(build)
+  window_genes <- window_genes[.normalise_chr(window_genes$chr) == chr & window_genes$end >= start &
+                                 window_genes$start <= end, , drop = FALSE]
+  data.frame(gene = as.character(window_genes$gene), start = as.numeric(window_genes$start),
+             end = as.numeric(window_genes$end),
+             strand = if (is.null(window_genes$strand)) rep("+", nrow(window_genes)) else
+               as.character(window_genes$strand),
              stringsAsFactors = FALSE)
 }
 
@@ -38,39 +41,45 @@
 # text can't be measured before drawing. Genes beyond `max_rows` rows get
 # row NA. Returned in that order (nearest first), with each name's position
 # and alignment.
-.pack_genes <- function(g, start, end, lead_pos, base_size = 10, max_rows = 6, width_in = 7) {
-  if (!nrow(g)) {
-    g$hjust <- g$label_x <- numeric(0)
-    g$row <- integer(0)
-    return(g)
+.pack_genes <- function(genes, start, end, lead_pos, base_size = 10, max_rows = 6, width_in = 7) {
+  if (!nrow(genes)) {
+    genes$hjust <- genes$label_x <- numeric(0)
+    genes$row <- integer(0)
+    return(genes)
   }
   bp_per_in <- (end - start) / width_in
-  half <- nchar(g$gene) * 0.55 * (.text_size$note * base_size / 72) * bp_per_in * 1.2 / 2
-  mid <- (pmax(g$start, start) + pmin(g$end, end)) / 2
+  half_label_width <- nchar(genes$gene) * 0.55 * (.text_size$note * base_size / 72) * bp_per_in *
+    1.2 / 2
+  midpoint <- (pmax(genes$start, start) + pmin(genes$end, end)) / 2
   # A name that would cross an edge is aligned to it; the rest are centred on
   # their gene.
-  g$hjust <- ifelse(mid < start + half, 0, ifelse(mid > end - half, 1, 0.5))
-  g$label_x <- ifelse(g$hjust == 0, start, ifelse(g$hjust == 1, end, mid))
-  lo <- pmin(g$start, g$label_x - 2 * half * g$hjust)
-  hi <- pmax(g$end, g$label_x + 2 * half * (1 - g$hjust))
-  pad <- 0.02 * (end - start)
-  dist <- pmax(g$start - lead_pos, lead_pos - g$end, 0)
-  g$row <- NA_integer_
-  rows <- list()   # the occupied spans of each row
-  ord <- order(dist, g$start)
-  for (k in ord) {
-    fits <- vapply(rows, function(r) all(lo[k] > r[, 2] + pad | hi[k] < r[, 1] - pad), logical(1))
-    r <- which(fits)[1]
-    if (is.na(r)) {
-      if (length(rows) >= max_rows) next
-      rows[[length(rows) + 1L]] <- matrix(c(lo[k], hi[k]), ncol = 2)
-      r <- length(rows)
+  genes$hjust <- ifelse(midpoint < start + half_label_width, 0,
+                        ifelse(midpoint > end - half_label_width, 1, 0.5))
+  genes$label_x <- ifelse(genes$hjust == 0, start, ifelse(genes$hjust == 1, end, midpoint))
+  span_start <- pmin(genes$start, genes$label_x - 2 * half_label_width * genes$hjust)
+  span_end <- pmax(genes$end, genes$label_x + 2 * half_label_width * (1 - genes$hjust))
+  padding <- 0.02 * (end - start)
+  distance <- pmax(genes$start - lead_pos, lead_pos - genes$end, 0)
+  genes$row <- NA_integer_
+  row_spans <- list()   # the occupied spans of each row
+  nearest_first <- order(distance, genes$start)
+  for (gene_index in nearest_first) {
+    fits <- vapply(row_spans, function(spans) {
+      all(span_start[gene_index] > spans[, 2] + padding |
+            span_end[gene_index] < spans[, 1] - padding)
+    }, logical(1))
+    row <- which(fits)[1]
+    if (is.na(row)) {
+      if (length(row_spans) >= max_rows) next
+      row_spans[[length(row_spans) + 1L]] <- matrix(c(span_start[gene_index], span_end[gene_index]),
+                                                    ncol = 2)
+      row <- length(row_spans)
     } else {
-      rows[[r]] <- rbind(rows[[r]], c(lo[k], hi[k]))
+      row_spans[[row]] <- rbind(row_spans[[row]], c(span_start[gene_index], span_end[gene_index]))
     }
-    g$row[k] <- r
+    genes$row[gene_index] <- row
   }
-  g[ord, ]
+  genes[nearest_first, ]
 }
 
 #' Nearest gene to each position
@@ -94,25 +103,25 @@ nearest_gene <- function(chr, pos, build = c("GRCh38", "GRCh37"), genes = NULL,
                          max_distance = Inf) {
   build <- match.arg(build)
   if (is.null(genes)) genes <- .gene_table(build)
-  chr <- .norm_chr(chr)
-  g_chr <- .norm_chr(genes$chr)
+  chr <- .normalise_chr(chr)
+  gene_chr <- .normalise_chr(genes$chr)
   strand <- if (is.null(genes$strand)) rep("+", nrow(genes)) else genes$strand
   tss <- ifelse(strand == "-", genes$end, genes$start)
-  n <- max(length(chr), length(pos))
-  chr <- rep_len(chr, n)
-  pos <- rep_len(pos, n)
-  gene <- rep(NA_character_, n)
-  dist <- rep(NA_real_, n)
-  for (i in seq_len(n)) {
-    on <- which(g_chr == chr[i])
-    if (!length(on) || !is.finite(pos[i])) next
-    d <- pmax(genes$start[on] - pos[i], pos[i] - genes$end[on], 0)
-    best <- on[d == min(d)]
-    if (length(best) > 1L) best <- best[which.min(abs(tss[best] - pos[i]))]
-    if (min(d) <= max_distance) {
-      gene[i] <- genes$gene[best]
-      dist[i] <- min(d)
+  n_positions <- max(length(chr), length(pos))
+  chr <- rep_len(chr, n_positions)
+  pos <- rep_len(pos, n_positions)
+  gene <- rep(NA_character_, n_positions)
+  distance <- rep(NA_real_, n_positions)
+  for (position in seq_len(n_positions)) {
+    on_chr <- which(gene_chr == chr[position])
+    if (!length(on_chr) || !is.finite(pos[position])) next
+    gene_distance <- pmax(genes$start[on_chr] - pos[position], pos[position] - genes$end[on_chr], 0)
+    best <- on_chr[gene_distance == min(gene_distance)]
+    if (length(best) > 1L) best <- best[which.min(abs(tss[best] - pos[position]))]
+    if (min(gene_distance) <= max_distance) {
+      gene[position] <- genes$gene[best]
+      distance[position] <- min(gene_distance)
     }
   }
-  data.frame(gene = gene, distance = dist, stringsAsFactors = FALSE)
+  data.frame(gene = gene, distance = distance, stringsAsFactors = FALSE)
 }

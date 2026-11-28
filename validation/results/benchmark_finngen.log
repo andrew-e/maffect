@@ -1,0 +1,66 @@
+maffect benchmark: finngen (R version 4.6.2 (2026-10-29))
+fread                                17.99 s
+21,326,596 variants; input table 3.15 Gb
+standardise_sumstats                  1.80 s
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+manhattan() build                     3.77 s
+save PNG (12 x 6.5 in, 150 dpi)       1.05 s
+save PDF                              3.98 s
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+build, suggestive + gene column       3.79 s
+save PNG, suggestive + gene column    1.16 s
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+effect_vs_maf() build                 8.15 s
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+volcano_plot() build                  4.85 s
+qq_plot() build                       2.96 s
+save QQ PNG (6 x 6 in, 150 dpi)       0.12 s
+
+Profile of standardise_sumstats() by self time (top 8):
+                 self.time self.pct
+".standardise"        0.16    21.92
+"is.finite"           0.13    17.81
+"%in%"                0.12    16.44
+"mean.default"        0.08    10.96
+"unique.default"      0.07     9.59
+".norm_chr"           0.04     5.48
+"factor"              0.03     4.11
+"pmin"                0.03     4.11
+2 lead variants disagree with their own case/control allele frequencies (worst: rs1408111213 near MAN2B1); see find_artifacts() for the numbers.
+
+Profile of manhattan() by self time (top 8):
+                     self.time self.pct
+"ifelse"                  0.44    14.72
+".norm_chr"               0.43    14.38
+".rangeNum"               0.34    11.37
+"is.na"                   0.33    11.04
+"unique.default"          0.18     6.02
+"factor"                  0.15     5.02
+"duplicated.default"      0.12     4.01
+"[.data.frame"            0.11     3.68
+      168.62 real       191.38 user        17.73 sys
+         10903830528  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             6826660  page reclaims
+               44439  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                 372  signals received
+                2984  voluntary context switches
+              305572  involuntary context switches
+       2189870486107  instructions retired
+        819446049471  cycles elapsed
+         13568880784  peak memory footprint

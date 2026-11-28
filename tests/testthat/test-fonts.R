@@ -1,7 +1,7 @@
 gw <- simulate_gwas(n_variants = 5e4, seed = 1)
 
 test_that("one family name is registered with every kind of device", {
-  expect_equal(.family(), "maffect-sans")
+  expect_equal(.font_family(), "maffect-sans")
   expect_true("maffect-sans" %in% systemfonts::registry_fonts()$family)
   expect_false(is.null(grDevices::pdfFonts("maffect-sans")[[1]]))
   expect_false(is.null(grDevices::postscriptFonts("maffect-sans")[[1]]))

@@ -1,8 +1,8 @@
 # Five independent loci, one variant each, plus noise below every line: three
 # genuine effects whose case/control frequencies agree with the reported
 # beta, one whose estimate its own allele counts don't support (the MAN2B1
-# case), and one whose crude odds ratio disagrees in direction but by less
-# than either flag margin.
+# case), and one whose crude odds ratio disagrees in direction, by many
+# standard errors but by little in size.
 artifact_gwas <- function() {
   f <- c(0.30, 0.20, 0.10, 0.01, 0.05)
   beta <- c(0.8, 1.5, -0.6, 12.6, -0.165)
@@ -89,12 +89,32 @@ test_that("frequencies are folded to the same orientation as beta", {
   expect_false(out$flagged)
 })
 
-test_that("the margins are the arguments", {
+test_that("the margins are the arguments, and both must be passed", {
   d <- standardise_sumstats(artifact_gwas(), ccafs = TRUE)
-  # the direction flip is 5.8 SEs: a z of 5 flags it
-  expect_equal(sum(.artifact_table(d, 5e-8, 5e5, z = 5)$flagged), 2)
-  expect_equal(sum(.artifact_table(d, 5e-8, 5e5, z = Inf)$flagged), 1)
-  expect_equal(sum(.artifact_table(d, 5e-8, 5e5, ratio = Inf)$flagged), 1)
+  # The direction flip is 5.8 SEs but only 1.19-fold: precise, not large, so
+  # not flagged at the defaults (as at a well-powered common variant).
+  out <- .artifact_table(d, 5e-8, 5e5)
+  j <- match("5:5500000", out$snp)
+  expect_gt(out$z_discrepancy[j], 5)
+  expect_lt(out$ratio[j], 1.2)
+  expect_false(out$flagged[j])
+  # a ratio of 1.1 flags it too, unless it must also be 6 SEs
+  expect_equal(sum(.artifact_table(d, 5e-8, 5e5, ratio = 1.1)$flagged), 2)
+  expect_equal(sum(.artifact_table(d, 5e-8, 5e5, ratio = 1.1, z = 6)$flagged), 1)
+  expect_equal(sum(.artifact_table(d, 5e-8, 5e5, z = Inf)$flagged), 0)
+  expect_equal(sum(.artifact_table(d, 5e-8, 5e5, ratio = Inf)$flagged), 0)
+})
+
+test_that("a large disagreement within the noise is not flagged", {
+  x <- artifact_gwas()
+  x$SE[4] <- 5   # the MAN2B1-like lead, now with a huge standard error
+  x$P[4] <- 1e-9
+  d <- standardise_sumstats(x, ccafs = TRUE)
+  out <- .artifact_table(d, 5e-8, 5e5)
+  i <- match("4:4500000", out$snp)
+  expect_gt(out$ratio[i], 1e4)
+  expect_lt(out$z_discrepancy[i], 3)
+  expect_false(out$flagged[i])
 })
 
 test_that("the plots mark flagged leads and stay quiet without frequencies", {

@@ -14,14 +14,14 @@
                       "Open Sans")
 
 # The family every text layer uses.
-.family <- function() getOption("maffect.family", .font_alias)
+.font_family <- function() getOption("maffect.family", .font_alias)
 
 # The first candidate installed on this system, or NULL. systemfonts always
 # returns some font, so a match is one whose family is the one asked for.
 .find_sans <- function(candidates = .font_candidates) {
-  for (f in candidates) {
-    info <- tryCatch(systemfonts::font_info(family = f), error = function(e) NULL)
-    if (!is.null(info) && nrow(info) && identical(info$family[1], f)) return(f)
+  for (family in candidates) {
+    info <- tryCatch(systemfonts::font_info(family = family), error = function(e) NULL)
+    if (!is.null(info) && nrow(info) && identical(info$family[1], family)) return(family)
   }
   NULL
 }
@@ -42,16 +42,16 @@
   # The on-screen and bitmap devices of macOS and Windows.
   if (exists("quartzFonts", envir = asNamespace("grDevices"))) {
     styles <- list(c("normal", FALSE), c("bold", FALSE), c("normal", TRUE), c("bold", TRUE))
-    ps <- vapply(styles, function(s) {
-      systemfonts::font_info(family = sans, weight = s[1], italic = as.logical(s[2]))$name[1]
+    postscript_names <- vapply(styles, function(style) {
+      systemfonts::font_info(family = sans, weight = style[1], italic = as.logical(style[2]))$name[1]
     }, "")
     try(do.call(grDevices::quartzFonts,
-                stats::setNames(list(grDevices::quartzFont(ps)), alias)), silent = TRUE)
+                stats::setNames(list(grDevices::quartzFont(postscript_names)), alias)), silent = TRUE)
   }
   if (.Platform$OS.type == "windows") {
-    wf <- get("windowsFonts", envir = asNamespace("grDevices"))
-    wfont <- get("windowsFont", envir = asNamespace("grDevices"))
-    try(do.call(wf, stats::setNames(list(wfont(sans)), alias)), silent = TRUE)
+    windows_fonts <- get("windowsFonts", envir = asNamespace("grDevices"))
+    windows_font <- get("windowsFont", envir = asNamespace("grDevices"))
+    try(do.call(windows_fonts, stats::setNames(list(windows_font(sans)), alias)), silent = TRUE)
   }
   invisible(sans)
 }

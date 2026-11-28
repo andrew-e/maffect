@@ -43,7 +43,7 @@ test_that("rows are labelled with the nearest gene, and its variant ID on the ri
   top <- loci[which.max(abs(loci$beta)), ]
   expect_equal(lab[length(lab)], paste0("italic(\"", top$gene, "\")"))
   ids <- row_labels(p, "y.sec")
-  expect_equal(ids[length(ids)], paste0("\"", .short_id(top$snp), "\""))
+  expect_equal(ids[length(ids)], paste0("\"", .short_variant_id(top$snp), "\""))
   # The IDs are muted, the genes in ink.
   expect_equal(p$theme$axis.text.y.right$colour, .ink$muted)
   expect_equal(p$theme$axis.text.y$colour, .ink$primary)
@@ -80,7 +80,7 @@ test_that("no loci gives an empty plot; no effects, an error", {
 })
 
 test_that("chr:pos:ref:alt IDs are shortened beside gene names", {
-  expect_equal(.short_id(c("11:116828494:A:G", "chr1_55039974_G_T", "rs123", "X:100:AT:A")),
+  expect_equal(.short_variant_id(c("11:116828494:A:G", "chr1_55039974_G_T", "rs123", "X:100:AT:A")),
                c("11:116828494", "chr1_55039974", "rs123", "X:100"))
 })
 
@@ -106,7 +106,7 @@ estimates <- function(p) {
 pooled_regions <- function(a, b) {
   cols <- c("chr", "pos", "snp", "logp")
   pool <- rbind(find_loci(a, annotate = FALSE)[, cols], find_loci(b, annotate = FALSE)[, cols])
-  pool[.clump(pool, -log10(5e-8), 5e5)$lead, ]
+  pool[.clump_loci(pool, -log10(5e-8), 5e5)$lead, ]
 }
 
 test_that("a comparison builds and renders on the default pdf() device", {

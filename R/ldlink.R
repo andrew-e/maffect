@@ -50,36 +50,37 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
   if (!is.numeric(window) || length(window) != 1L || window < 0 || window > 1e6) {
     stop("`window` must be between 0 and 1,000,000 base pairs.", call. = FALSE)
   }
-  var <- .ldlink_var(snp)
+  variant_id <- .ldlink_variant_id(snp)
   window <- as.integer(ceiling(window))
   pop <- toupper(pop)
-  key <- paste(var, paste(pop, collapse = "+"), build, sep = "|")
-  hit <- .ld_cache[[key]]
-  if (!is.null(hit) && hit$window >= window) {
-    return(hit$ld[abs(hit$ld$distance) <= window, , drop = FALSE])
+  cache_key <- paste(variant_id, paste(pop, collapse = "+"), build, sep = "|")
+  cached <- .ld_cache[[cache_key]]
+  if (!is.null(cached) && cached$window >= window) {
+    return(cached$ld[abs(cached$ld$distance) <= window, , drop = FALSE])
   }
   # For GRCh38, the high-coverage release first; LDlink's own errors there
   # (e.g. a variant it calls monoallelic) fall back to the original release.
-  refs <- if (build == "GRCh38") c("grch38_high_coverage", "grch38") else "grch37"
-  for (k in seq_along(refs)) {
+  references <- if (build == "GRCh38") c("grch38_high_coverage", "grch38") else "grch37"
+  for (reference_index in seq_along(references)) {
     url <- sprintf("%s/ldproxy?var=%s&pop=%s&r2_d=r2&window=%d&genome_build=%s&token=%s",
-                   .ldlink_root, var, paste(pop, collapse = "%2B"), window, refs[k], token)
+                   .ldlink_root, variant_id, paste(pop, collapse = "%2B"), window,
+                   references[reference_index], token)
     ld <- tryCatch(.parse_ldproxy(.ldlink_get(url)), ldlink_error = function(e) {
-      if (k == length(refs)) stop(e)
+      if (reference_index == length(references)) stop(e)
       message(conditionMessage(e), " Trying the original 1000 Genomes GRCh38 release.")
       NULL
     })
     if (!is.null(ld)) break
   }
-  assign(key, list(window = window, ld = ld), envir = .ld_cache)
+  assign(cache_key, list(window = window, ld = ld), envir = .ld_cache)
   ld
 }
 
 # An error reported by LDlink itself (a bad token, an unknown variant), as
 # opposed to LDlink being unreachable.
-.ldlink_stop <- function(msg) {
+.ldlink_stop <- function(error_message) {
   stop(structure(class = c("ldlink_error", "error", "condition"),
-                 list(message = paste0("LDlink: ", .hide_token(msg)), call = NULL)))
+                 list(message = paste0("LDlink: ", .hide_token(error_message)), call = NULL)))
 }
 
 .ldlink_root <- "https://ldlink.nih.gov/LDlinkRest"
@@ -88,60 +89,62 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
 .ld_cache <- new.env(parent = emptyenv())
 
 # The variant as LDlink wants it: an rsID, or "chrN:pos".
-.ldlink_var <- function(snp) {
+.ldlink_variant_id <- function(snp) {
   snp <- trimws(as.character(snp))
   if (length(snp) != 1L || is.na(snp)) stop("`snp` must be one variant.", call. = FALSE)
   if (grepl("^rs[0-9]+$", snp, ignore.case = TRUE)) return(tolower(snp))
-  m <- regmatches(snp, regexec("^(chr)?([0-9]{1,2}|X|Y|XY|MT|M)[:_]([0-9]+)", snp,
-                               ignore.case = TRUE))[[1]]
-  if (!length(m)) {
+  parts <- regmatches(snp, regexec("^(chr)?([0-9]{1,2}|X|Y|XY|MT|M)[:_]([0-9]+)", snp,
+                                   ignore.case = TRUE))[[1]]
+  if (!length(parts)) {
     stop("`snp` must be an rsID (\"rs7412\") or a position (\"19:44908822\"), not \"",
          snp, "\".", call. = FALSE)
   }
-  chr <- .norm_chr(m[3])
+  chr <- .normalise_chr(parts[3])
   if (!chr %in% c(as.character(1:22), "X")) {
     stop("LDlink has no LD for chromosome ", chr, ".", call. = FALSE)
   }
-  paste0("chr", chr, ":", m[4])
+  paste0("chr", chr, ":", parts[4])
 }
 
-.hide_token <- function(x) gsub("token=[^&'\" ]*", "token=<hidden>", x)
+.hide_token <- function(text) gsub("token=[^&'\" ]*", "token=<hidden>", text)
 
 # Read one LDlink URL. Retries with exponential backoff (2, 4, 8 s) when the
 # service is busy or failing: HTTP 429 or 5xx, a timeout, or an error message
 # saying so. Other failures (a bad token, an unknown variant) stop at once.
 # Messages never include the token.
 .ldlink_get <- function(url, tries = 4, wait = 2) {
-  old <- options(timeout = max(300, getOption("timeout")))
-  on.exit(options(old), add = TRUE)
+  old_options <- options(timeout = max(300, getOption("timeout")))
+  on.exit(options(old_options), add = TRUE)
   problem <- "no response"
-  for (i in seq_len(tries)) {
+  for (attempt in seq_len(tries)) {
     warnings <- character(0)
-    out <- withCallingHandlers(
+    response <- withCallingHandlers(
       tryCatch(.read_url(url), error = function(e) structure(conditionMessage(e), class = "ldlink_fail")),
-      warning = function(w) {
-        warnings <<- c(warnings, conditionMessage(w))
+      warning = function(warning_condition) {
+        warnings <<- c(warnings, conditionMessage(warning_condition))
         invokeRestart("muffleWarning")
       }
     )
-    if (!inherits(out, "ldlink_fail")) {
-      err <- .ldlink_error(out)
-      if (is.null(err)) return(out)
-      if (!grepl("busy|concurrent|too many|try again|timed? ?out", err, ignore.case = TRUE)) {
-        .ldlink_stop(err)
+    if (!inherits(response, "ldlink_fail")) {
+      error_message <- .ldlink_error(response)
+      if (is.null(error_message)) return(response)
+      if (!grepl("busy|concurrent|too many|try again|timed? ?out", error_message, ignore.case = TRUE)) {
+        .ldlink_stop(error_message)
       }
-      problem <- err
+      problem <- error_message
     } else {
-      txt <- .hide_token(c(warnings, unclass(out)))
-      status <- unlist(regmatches(txt, regexpr("HTTP status was '[^']*'", txt)))
-      code <- suppressWarnings(as.integer(substr(sub("HTTP status was '", "", status), 1, 3)))
-      transient <- any(code == 429 | code >= 500, na.rm = TRUE) ||
-        any(grepl("Timeout was reached|timed out", txt, ignore.case = TRUE))
-      problem <- if (length(status)) sub("HTTP status was ", "HTTP ", status[1]) else txt[length(txt)]
+      failure_text <- .hide_token(c(warnings, unclass(response)))
+      http_status <- unlist(regmatches(failure_text, regexpr("HTTP status was '[^']*'", failure_text)))
+      status_code <- suppressWarnings(
+        as.integer(substr(sub("HTTP status was '", "", http_status), 1, 3)))
+      transient <- any(status_code == 429 | status_code >= 500, na.rm = TRUE) ||
+        any(grepl("Timeout was reached|timed out", failure_text, ignore.case = TRUE))
+      problem <- if (length(http_status)) sub("HTTP status was ", "HTTP ", http_status[1]) else
+        failure_text[length(failure_text)]
       if (!transient) stop("Could not reach LDlink (", problem, ").", call. = FALSE)
     }
-    if (i < tries) {
-      pause <- wait * 2^(i - 1)
+    if (attempt < tries) {
+      pause <- wait * 2^(attempt - 1)
       message("LDlink: ", .hide_token(problem), "; trying again in ", pause, " s.")
       Sys.sleep(pause)
     }
@@ -151,9 +154,9 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
 }
 
 .read_url <- function(url) {
-  con <- url(url)
-  on.exit(close(con))
-  readLines(con, warn = FALSE, encoding = "UTF-8")
+  connection <- url(url)
+  on.exit(close(connection))
+  readLines(connection, warn = FALSE, encoding = "UTF-8")
 }
 
 # LDlink reports errors as JSON ({"error": "..."}) or as text in place of the
@@ -161,31 +164,34 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
 .ldlink_error <- function(lines) {
   if (!length(lines)) return("an empty response")
   if (startsWith(lines[1], "RS_Number")) return(NULL)
-  txt <- paste(lines, collapse = " ")
-  m <- regmatches(txt, regexec("\"error\"\\s*:\\s*\"([^\"]*)\"", txt))[[1]]
-  if (length(m)) return(m[2])
-  if (grepl("error", txt, ignore.case = TRUE)) return(trimws(substr(txt, 1, 300)))
+  text <- paste(lines, collapse = " ")
+  parts <- regmatches(text, regexec("\"error\"\\s*:\\s*\"([^\"]*)\"", text))[[1]]
+  if (length(parts)) return(parts[2])
+  if (grepl("error", text, ignore.case = TRUE)) return(trimws(substr(text, 1, 300)))
   NULL
 }
 
 # An LDproxy table as a data frame with standard names.
 .parse_ldproxy <- function(lines) {
-  err <- .ldlink_error(lines)
-  if (!is.null(err)) .ldlink_stop(err)
-  d <- utils::read.delim(text = lines, stringsAsFactors = FALSE, quote = "",
-                         na.strings = c("NA", "."), check.names = FALSE)
-  if (!all(c("Coord", "R2") %in% names(d))) {
-    stop("LDlink returned an unexpected table (columns: ", paste(names(d), collapse = ", "),
+  error_message <- .ldlink_error(lines)
+  if (!is.null(error_message)) .ldlink_stop(error_message)
+  raw_table <- utils::read.delim(text = lines, stringsAsFactors = FALSE, quote = "",
+                                 na.strings = c("NA", "."), check.names = FALSE)
+  if (!all(c("Coord", "R2") %in% names(raw_table))) {
+    stop("LDlink returned an unexpected table (columns: ", paste(names(raw_table), collapse = ", "),
          ").", call. = FALSE)
   }
-  coord <- sub("^chr", "", d$Coord, ignore.case = TRUE)
-  col <- function(nm, na) if (nm %in% names(d)) d[[nm]] else rep(na, nrow(d))
-  data.frame(chr = .norm_chr(sub(":.*$", "", coord)),
+  coord <- sub("^chr", "", raw_table$Coord, ignore.case = TRUE)
+  column <- function(column_name, missing_value) {
+    if (column_name %in% names(raw_table)) raw_table[[column_name]] else
+      rep(missing_value, nrow(raw_table))
+  }
+  data.frame(chr = .normalise_chr(sub(":.*$", "", coord)),
              pos = as.numeric(sub("^.*:", "", coord)),
-             snp = as.character(col("RS_Number", NA_character_)),
-             alleles = as.character(col("Alleles", NA_character_)),
-             maf = as.numeric(col("MAF", NA_real_)),
-             distance = as.numeric(col("Distance", NA_real_)),
-             dprime = as.numeric(col("Dprime", NA_real_)),
-             r2 = as.numeric(d$R2), stringsAsFactors = FALSE)
+             snp = as.character(column("RS_Number", NA_character_)),
+             alleles = as.character(column("Alleles", NA_character_)),
+             maf = as.numeric(column("MAF", NA_real_)),
+             distance = as.numeric(column("Distance", NA_real_)),
+             dprime = as.numeric(column("Dprime", NA_real_)),
+             r2 = as.numeric(raw_table$R2), stringsAsFactors = FALSE)
 }

@@ -76,3 +76,30 @@ test_that("a plot whose hits are all suggestive draws without warnings", {
   expect_no_warning(ggplot2::ggsave(f, manhattan(gw, suggestive = 1e-4), width = 6, height = 4,
                                     device = ragg::agg_png))
 })
+
+# The binary-trait example outputs shipped with REGENIE (rgcgithub/regenie,
+# example/test_bin_out_firth_Y1.regenie) and SAIGE (saigegit/SAIGE,
+# extdata/output/example_binary.SAIGE.vcf.genotype*.txt), read as they are.
+read_fixture <- function(f) {
+  utils::read.table(test_path("fixtures", f), header = TRUE, sep = "", check.names = FALSE,
+                    stringsAsFactors = FALSE)
+}
+
+test_that("REGENIE's own example output gives its -log10 P exactly", {
+  x <- read_fixture("regenie_test_bin_out_firth_Y1.regenie")
+  d <- standardise_sumstats(x)
+  expect_equal(nrow(d), nrow(x))
+  expect_equal(d$logp, x$LOG10P[match(d$snp, x$ID)])
+  expect_equal(d$maf, pmin(x$A1FREQ, 1 - x$A1FREQ)[match(d$snp, x$ID)])
+  expect_s3_class(manhattan(x, threshold = 1e-3), "patchwork")
+})
+
+test_that("SAIGE's own example outputs (autosome and chrX) give their -log10 P exactly", {
+  for (f in c("saige_example_binary.txt", "saige_example_binary_chrX.txt")) {
+    x <- read_fixture(f)
+    d <- standardise_sumstats(x)
+    expect_equal(nrow(d), nrow(x))
+    expect_equal(d$logp, -log10(x$p.value[match(d$snp, x$SNPID)]))
+    expect_equal(d$chr, sub("^chr", "", as.character(x$CHR))[match(d$snp, x$SNPID)])
+  }
+})

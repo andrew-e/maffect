@@ -29,12 +29,12 @@ test_that("LDlink errors become R errors", {
 })
 
 test_that("variants are given to LDlink as rsIDs or chr:pos", {
-  expect_equal(.ldlink_var("RS7412"), "rs7412")
-  expect_equal(.ldlink_var("19:44908822"), "chr19:44908822")
-  expect_equal(.ldlink_var("19:44908822:C:T"), "chr19:44908822")
-  expect_equal(.ldlink_var("chr23:100"), "chrX:100")
-  expect_error(.ldlink_var("Y:100"), "no LD")
-  expect_error(.ldlink_var("APOE"), "rsID")
+  expect_equal(.ldlink_variant_id("RS7412"), "rs7412")
+  expect_equal(.ldlink_variant_id("19:44908822"), "chr19:44908822")
+  expect_equal(.ldlink_variant_id("19:44908822:C:T"), "chr19:44908822")
+  expect_equal(.ldlink_variant_id("chr23:100"), "chrX:100")
+  expect_error(.ldlink_variant_id("Y:100"), "no LD")
+  expect_error(.ldlink_variant_id("APOE"), "rsID")
 })
 
 test_that("a busy or failing service is retried with backoff, and the token never shows", {
@@ -148,8 +148,9 @@ test_that("LD rows are matched by ID, then by an unambiguous position", {
 
 test_that("LDlink answers (live)", {
   skip_on_cran()
-  skip_if_offline("ldlink.nih.gov")
   skip_if_not(nzchar(Sys.getenv("LDLINK_TOKEN")), "no LDLINK_TOKEN")
+  skip_if_not_installed("curl")  # skip_if_offline() needs it
+  skip_if_offline("ldlink.nih.gov")
   ld <- ld_proxy("rs7412", window = 1e4)
   expect_equal(ld$r2[ld$distance == 0], 1)
   expect_equal(ld$pos[ld$distance == 0], 44908822)

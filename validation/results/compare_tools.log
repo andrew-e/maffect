@@ -1,0 +1,12 @@
+maffect: 21,326,596 variants (R version 4.6.2 (2026-10-29))
+maffect: plot to PNG in 8.1 s
+          8730984448  maximum resident set size
+qqman: 21,326,596 variants (R version 4.6.2 (2026-10-29))
+qqman: plot to PNG in 93.2 s
+          8620621824  maximum resident set size
+topr: 21,326,596 variants (R version 4.6.2 (2026-10-29))
+topr: plot to PNG in 69.3 s
+          9293398016  maximum resident set size
+CMplot: 21,326,596 variants (R version 4.6.2 (2026-10-29))
+CMplot: plot to PNG in 85.9 s
+          8816672768  maximum resident set size

@@ -3,7 +3,7 @@
 # protanopia, deuteranopia and tritanopia (Machado et al. 2009, via colorspace).
 # LocusZoom.js values: its default LD bins (statgen/locuszoom,
 # esm/layouts/index.js, master branch, read 2026-10-28).
-# Usage: Rscript article/cvd_check.R
+# Usage (from the package root): Rscript validation/cvd_check.R
 
 suppressPackageStartupMessages(library(colorspace))
 rgb2hex <- function(m) rgb(m[1], m[2], m[3], maxColorValue = 255)

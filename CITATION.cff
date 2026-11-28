@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use maffect in published work, please cite it as below."
+type: software
+title: "maffect: GWAS Plots with Effect Sizes, Allele Frequency and Genes"
+version: 0.1.0
+date-released: 2026-11-01
+license: MIT
+repository-code: "https://github.com/andrew-e/maffect"
+authors:
+  - family-names: Elmore
+    given-names: Andrew
+    email: andrew.elmore@bristol.ac.uk
+    orcid: "https://orcid.org/0000-0003-0292-447X"
+    affiliation: University of Bristol
+keywords:
+  - R
+  - GWAS
+  - Manhattan plot
+  - rare variants
+  - data visualisation

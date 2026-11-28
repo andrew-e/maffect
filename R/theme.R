@@ -95,24 +95,24 @@ maf_colours <- function(n = 4, palette = c("contrast", "ordinal")) {
 #' @export
 theme_maffect <- function(base_size = 10,
                              base_family = getOption("maffect.family", "maffect-sans")) {
-  sz <- function(k) base_size * .text_size[[k]]
+  scaled_size <- function(element) base_size * .text_size[[element]]
   ggplot2::theme_minimal(base_size = base_size, base_family = base_family) +
     ggplot2::theme(
       panel.grid.major.x = ggplot2::element_blank(),
       panel.grid.minor = ggplot2::element_blank(),
       panel.grid.major.y = ggplot2::element_line(colour = .ink$grid, linewidth = 0.3),
-      axis.text = ggplot2::element_text(colour = .ink$secondary, size = sz("axis")),
+      axis.text = ggplot2::element_text(colour = .ink$secondary, size = scaled_size("axis")),
       axis.title = ggplot2::element_text(colour = .ink$secondary),
       axis.ticks = ggplot2::element_blank(),
-      strip.text = ggplot2::element_text(colour = .ink$primary, size = sz("axis")),
+      strip.text = ggplot2::element_text(colour = .ink$primary, size = scaled_size("axis")),
       legend.position = "top",
       legend.justification = "left",
       legend.location = "plot",   # aligned with the figure, not the panel
       # Compact legends: titles beside the keys (small, square plots put them
       # on top, see .legend_on_top()), keys close to their labels.
-      legend.title = ggplot2::element_text(colour = .ink$secondary, size = sz("legend"),
+      legend.title = ggplot2::element_text(colour = .ink$secondary, size = scaled_size("legend"),
                                            margin = ggplot2::margin(r = base_size * 0.6)),
-      legend.text = ggplot2::element_text(colour = .ink$secondary, size = sz("legend"),
+      legend.text = ggplot2::element_text(colour = .ink$secondary, size = scaled_size("legend"),
                                           margin = ggplot2::margin(l = base_size * 0.2)),
       legend.key.size = ggplot2::unit(base_size * 1.1, "pt"),
       legend.key.spacing.x = ggplot2::unit(base_size * 0.7, "pt"),
@@ -120,13 +120,13 @@ theme_maffect <- function(base_size = 10,
       legend.spacing.x = ggplot2::unit(base_size * 1.8, "pt"),   # between legends
       legend.margin = ggplot2::margin(0, 0, 0, 0),
       legend.box.spacing = ggplot2::unit(base_size * 0.4, "pt"),
-      plot.title = ggplot2::element_text(colour = .ink$primary, size = sz("title"), hjust = 0.5,
+      plot.title = ggplot2::element_text(colour = .ink$primary, size = scaled_size("title"), hjust = 0.5,
                                          margin = ggplot2::margin(b = base_size * 0.5)),
-      plot.subtitle = ggplot2::element_text(colour = .ink$secondary, size = sz("subtitle"),
+      plot.subtitle = ggplot2::element_text(colour = .ink$secondary, size = scaled_size("subtitle"),
                                             hjust = 0.5,
                                             margin = ggplot2::margin(b = base_size * 0.5)),
       plot.title.position = "plot",
-      plot.caption = ggplot2::element_text(colour = .ink$muted, size = sz("caption")),
+      plot.caption = ggplot2::element_text(colour = .ink$muted, size = scaled_size("caption")),
       plot.background = ggplot2::element_rect(fill = "white", colour = NA),
       plot.margin = ggplot2::margin(6, 10, 4, 6)
     )

@@ -29,25 +29,29 @@ find_loci <- function(data, threshold = 5e-8, window = 5e5,
                       annotate = "nearest_gene",
                       build = c("GRCh38", "GRCh37"), ...) {
   build <- match.arg(build)
-  d <- .standardise(data, ..., ids = FALSE)
-  cl <- .clump(d, -log10(threshold), window)
-  cols <- c("chr", "pos", "snp", "logp", "beta", "se", "maf")
-  n <- length(cl$lead)
-  out <- data.frame(locus = seq_len(n), d[cl$lead, cols, drop = FALSE],
+  sumstats <- .standardise(data, ..., ids = FALSE)
+  clumps <- .clump_loci(sumstats, -log10(threshold), window)
+  lead_columns <- c("chr", "pos", "snp", "logp", "beta", "se", "maf")
+  n_loci <- length(clumps$lead)
+  out <- data.frame(locus = seq_len(n_loci), sumstats[clumps$lead, lead_columns, drop = FALSE],
                     stringsAsFactors = FALSE)
-  out$snp <- .variant_id(d, cl$lead)
+  out$snp <- .variant_id(sumstats, clumps$lead)
   out$p <- 10^(-out$logp)
-  member_pos <- d$pos[cl$member]
-  out$start <- as.numeric(vapply(seq_len(n), function(k) min(member_pos[cl$locus_of == k]), 0))
-  out$end <- as.numeric(vapply(seq_len(n), function(k) max(member_pos[cl$locus_of == k]), 0))
-  out$n_sig <- tabulate(cl$locus_of, nbins = n)
+  member_pos <- sumstats$pos[clumps$member]
+  out$start <- as.numeric(vapply(seq_len(n_loci), function(locus) {
+    min(member_pos[clumps$locus_of == locus])
+  }, 0))
+  out$end <- as.numeric(vapply(seq_len(n_loci), function(locus) {
+    max(member_pos[clumps$locus_of == locus])
+  }, 0))
+  out$n_sig <- tabulate(clumps$locus_of, nbins = n_loci)
   rownames(out) <- NULL
-  if (!n) return(out)
+  if (!n_loci) return(out)
 
   if (isTRUE(annotate == "nearest_gene")) {
-    ng <- nearest_gene(out$chr, out$pos, build = build)
-    out$gene <- ng$gene
-    out$gene_distance <- ng$distance
+    nearest <- nearest_gene(out$chr, out$pos, build = build)
+    out$gene <- nearest$gene
+    out$gene_distance <- nearest$distance
   }
   out
 }

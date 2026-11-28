@@ -13,8 +13,11 @@
 #' genome-wide significant locus and returns the comparison for each.
 #'
 #' A lead is `flagged` when the reported odds ratio and the crude one differ by
-#' at least `ratio`-fold, or the reported effect (on the log scale) differs
-#' from the crude one by at least `z` standard errors. The two frequencies are
+#' at least `ratio`-fold and the reported effect (on the log scale) differs
+#' from the crude one by at least `z` standard errors, so that a large but
+#' noisy disagreement is not flagged. The standard errors alone are not a
+#' criterion: at a precise common variant, adjustment that moves an odds ratio
+#' by a few per cent is already many standard errors. The two frequencies are
 #' first folded to the same orientation as the reported effect (see
 #' `effect_allele` in [standardise_sumstats()]), so the comparison is fair.
 #' Frequencies of exactly 0, 1 or missing cannot be judged (0 and 1 may only
@@ -36,9 +39,9 @@
 #'   `NULL` or `FALSE` skips annotation.
 #' @param build Genome build of the positions, `"GRCh38"` or `"GRCh37"`.
 #' @param ratio Flag when the reported odds ratio and the crude one differ by
-#'   at least this factor (either direction).
-#' @param z Flag when the reported effect differs from the crude one by at
-#'   least this many standard errors.
+#'   at least this factor (either direction)...
+#' @param z ...and the reported effect differs from the crude one by at least
+#'   this many standard errors.
 #' @param ... Passed on to [standardise_sumstats()] (e.g. column names).
 #'
 #' @return A data frame, most significant lead first, one row per lead variant
@@ -56,29 +59,29 @@
 find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
                            annotate = "nearest_gene",
                            build = c("GRCh38", "GRCh37"),
-                           ratio = 10, z = 6, ...) {
+                           ratio = 10, z = 3, ...) {
   build <- match.arg(build)
-  d <- .standardise(data, ..., ccafs = TRUE)
-  if (!isTRUE(attr(d, "has_ccaf"))) {
+  sumstats <- .standardise(data, ..., ccafs = TRUE)
+  if (!isTRUE(attr(sumstats, "has_ccaf"))) {
     message("No case and control allele frequency columns found (FinnGen's ",
             "af_alt_cases/af_alt_controls, SAIGE's AF_case/AF_ctrl); nothing to check.")
     return(invisible(.artifact_frame()))
   }
-  out <- .artifact_table(d, threshold, window, ratio, z)
-  rows <- out$row
-  out$row <- NULL
-  if (!nrow(out)) return(out)
+  artifacts <- .artifact_table(sumstats, threshold, window, ratio, z)
+  lead_rows <- artifacts$row
+  artifacts$row <- NULL
+  if (!nrow(artifacts)) return(artifacts)
   if (isTRUE(annotate == "nearest_gene")) {
-    ng <- nearest_gene(out$chr, out$pos, build = build)
-    out$gene <- ng$gene
-    out <- out[, c("snp", "chr", "pos", "gene", "logp", "beta", "se",
-                   "af_case", "af_ctrl", "crude_or", "discrepancy", "ratio",
-                   "z_discrepancy", "direction_disagrees", "flagged")]
+    nearest <- nearest_gene(artifacts$chr, artifacts$pos, build = build)
+    artifacts$gene <- nearest$gene
+    artifacts <- artifacts[, c("snp", "chr", "pos", "gene", "logp", "beta", "se",
+                               "af_case", "af_ctrl", "crude_or", "discrepancy", "ratio",
+                               "z_discrepancy", "direction_disagrees", "flagged")]
   }
-  if (any(out$flagged)) {
-    .artifact_message(out, build)
+  if (any(artifacts$flagged)) {
+    .artifact_message(artifacts, build)
   }
-  out
+  artifacts
 }
 
 # The empty artefact table, with all the columns of a full one.
@@ -92,58 +95,61 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
 }
 
 # The artefact comparison for the lead variant of every genome-wide
-# significant locus in `d`, with `row` (the row of `d`) kept so callers can
-# mark the variant on a plot.
-.artifact_table <- function(d, threshold, window, ratio = 10, z = 6) {
-  cl <- .clump(d, -log10(threshold), window)
-  lead <- cl$lead
-  af1 <- d$af_case[lead]
-  af2 <- d$af_ctrl[lead]
+# significant locus in `sumstats`, with `row` (the row of `sumstats`) kept so
+# callers can mark the variant on a plot.
+.artifact_table <- function(sumstats, threshold, window, ratio = 10, z = 3) {
+  clumps <- .clump_loci(sumstats, -log10(threshold), window)
+  lead <- clumps$lead
+  af_case <- sumstats$af_case[lead]
+  af_ctrl <- sumstats$af_ctrl[lead]
   # A frequency of 0 or 1 may only be rounding: it cannot be judged.
-  ok <- is.finite(af1) & is.finite(af2) &
-    af1 > 0 & af1 < 1 & af2 > 0 & af2 < 1
-  out <- .artifact_frame()
-  if (!any(ok)) return(out)
-  out <- data.frame(snp = .variant_id(d, lead[ok]), chr = d$chr[lead[ok]],
-                    pos = d$pos[lead[ok]], logp = d$logp[lead[ok]],
-                    beta = d$beta[lead[ok]], se = d$se[lead[ok]],
-                    af_case = af1[ok], af_ctrl = af2[ok],
-                    stringsAsFactors = FALSE)
-  out$crude_or <- (out$af_case / (1 - out$af_case)) /
-    (out$af_ctrl / (1 - out$af_ctrl))
-  out$discrepancy <- out$beta - log(out$crude_or)
-  out$ratio <- exp(abs(out$discrepancy))
-  out$z_discrepancy <- abs(out$discrepancy) / out$se
-  out$direction_disagrees <- sign(out$beta) != sign(log(out$crude_or))
-  # A sign flip alone is not flagged (see above); an order of magnitude or a
-  # 6-SE disagreement is.
-  out$flagged <- out$ratio >= ratio |
-    (!is.na(out$z_discrepancy) & out$z_discrepancy >= z)
-  out$row <- lead[ok]
-  out
+  judgeable <- is.finite(af_case) & is.finite(af_ctrl) &
+    af_case > 0 & af_case < 1 & af_ctrl > 0 & af_ctrl < 1
+  artifacts <- .artifact_frame()
+  if (!any(judgeable)) return(artifacts)
+  artifacts <- data.frame(snp = .variant_id(sumstats, lead[judgeable]),
+                          chr = sumstats$chr[lead[judgeable]],
+                          pos = sumstats$pos[lead[judgeable]],
+                          logp = sumstats$logp[lead[judgeable]],
+                          beta = sumstats$beta[lead[judgeable]],
+                          se = sumstats$se[lead[judgeable]],
+                          af_case = af_case[judgeable], af_ctrl = af_ctrl[judgeable],
+                          stringsAsFactors = FALSE)
+  artifacts$crude_or <- (artifacts$af_case / (1 - artifacts$af_case)) /
+    (artifacts$af_ctrl / (1 - artifacts$af_ctrl))
+  artifacts$discrepancy <- artifacts$beta - log(artifacts$crude_or)
+  artifacts$ratio <- exp(abs(artifacts$discrepancy))
+  artifacts$z_discrepancy <- abs(artifacts$discrepancy) / artifacts$se
+  artifacts$direction_disagrees <- sign(artifacts$beta) != sign(log(artifacts$crude_or))
+  # A sign flip alone is not flagged (see above); an order of magnitude that
+  # is also several SEs is.
+  artifacts$flagged <- artifacts$ratio >= ratio &
+    !is.na(artifacts$z_discrepancy) & artifacts$z_discrepancy >= z
+  artifacts$row <- lead[judgeable]
+  artifacts
 }
 
 # One message about the flagged variants, shared by find_artifacts() and the
 # plots: how many, and the worst (the largest factor between the two odds
 # ratios), with its nearest gene.
-.artifact_message <- function(out, build) {
-  i <- which(out$flagged)[which.max(out$ratio[out$flagged])]
-  gene <- nearest_gene(out$chr[i], out$pos[i], build = build)$gene
-  gene <- if (is.na(gene)) .chr_pos_id(out$chr[i], out$pos[i]) else gene
-  one <- sum(out$flagged) == 1
-  message(sum(out$flagged), " lead variant", if (!one) "s",
-          " disagree", if (one) "s with its" else " with their",
+.artifact_message <- function(artifacts, build) {
+  worst <- which(artifacts$flagged)[which.max(artifacts$ratio[artifacts$flagged])]
+  gene <- nearest_gene(artifacts$chr[worst], artifacts$pos[worst], build = build)$gene
+  gene <- if (is.na(gene)) .chr_pos_id(artifacts$chr[worst], artifacts$pos[worst]) else gene
+  just_one <- sum(artifacts$flagged) == 1
+  message(sum(artifacts$flagged), " lead variant", if (!just_one) "s",
+          " disagree", if (just_one) "s with its" else " with their",
           " own case/control allele frequencies (worst: ",
-          out$snp[i], " near ", gene, "); see find_artifacts() for the numbers.")
+          artifacts$snp[worst], " near ", gene, "); see find_artifacts() for the numbers.")
 }
 
-# The rows, in `d`, of the flagged lead variants, for the plots' flag markers.
+# The rows, in `sumstats`, of the flagged lead variants, for the plots' flag markers.
 # Drawn variants only: called on the thinned data, whose leads all survive
 # (hits are never thinned). Quiet when there is nothing to flag.
-.artifact_flags <- function(d, threshold, window, build, ratio = 10, z = 6) {
-  if (!isTRUE(attr(d, "has_ccaf"))) return(integer(0))
-  out <- .artifact_table(d, threshold, window, ratio, z)
-  if (!any(out$flagged)) return(integer(0))
-  .artifact_message(out, build)
-  out$row[out$flagged]
+.artifact_flags <- function(sumstats, threshold, window, build, ratio = 10, z = 3) {
+  if (!isTRUE(attr(sumstats, "has_ccaf"))) return(integer(0))
+  artifacts <- .artifact_table(sumstats, threshold, window, ratio, z)
+  if (!any(artifacts$flagged)) return(integer(0))
+  .artifact_message(artifacts, build)
+  artifacts$row[artifacts$flagged]
 }

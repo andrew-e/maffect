@@ -148,8 +148,9 @@ test_that("LD rows are matched by ID, then by an unambiguous position", {
 
 test_that("LDlink answers (live)", {
   skip_on_cran()
-  skip_if_offline("ldlink.nih.gov")
   skip_if_not(nzchar(Sys.getenv("LDLINK_TOKEN")), "no LDLINK_TOKEN")
+  skip_if_not_installed("curl")  # skip_if_offline() needs it
+  skip_if_offline("ldlink.nih.gov")
   ld <- ld_proxy("rs7412", window = 1e4)
   expect_equal(ld$r2[ld$distance == 0], 1)
   expect_equal(ld$pos[ld$distance == 0], 44908822)

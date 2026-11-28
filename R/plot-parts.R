@@ -21,7 +21,7 @@
     classes[is.na(classes)] <- "Unknown"
     palette <- c(palette, Unknown = .ink$unknown)
   }
-  list(class = classes, pal = palette)
+  return(list(class = classes, pal = palette))
 }
 
 # Hits: genome-wide significant ones solid, suggestive peaks as hollow rings,
@@ -36,7 +36,7 @@
   strong <- hits[hits$tier == "gws", ]
   weak <- hits[hits$tier == "suggestive", ]
   flagged <- hits[hits$flag & hits$tier == "gws", ]
-  list(
+  return(list(
     ggplot2::geom_point(data = weak, ggplot2::aes(x = .data$x, y = .data$y,
                                                   colour = .data$col, shape = .data$tier),
                         fill = "white", stroke = 0.6 * point_scale,
@@ -63,23 +63,26 @@
       guide = if (!is.null(suggestive_logp)) {
         ggplot2::guide_legend(order = 2, override.aes = list(
           fill = c(.ink$secondary, "white"), colour = c("white", .ink$secondary),
-          stroke = c(0.25, 0.6), size = c(3, 2.6)))
-      } else "none"
+          stroke = c(0.25, 0.6), size = c(3, 2.6)
+        ))
+      } else {
+        "none"
+      }
     )
-  )
+  ))
 }
 
 # Significance lines, as in manhattan(): their P-values are named on a
 # right-hand axis (see .logp_axis()).
 .threshold_lines <- function(sig_logp, suggestive_logp) {
-  list(
+  return(list(
     if (!is.null(suggestive_logp)) {
       ggplot2::geom_hline(yintercept = suggestive_logp, colour = .ink$muted,
                           linewidth = 0.25, linetype = "13")
     },
     ggplot2::geom_hline(yintercept = sig_logp, colour = .ink$secondary, linewidth = 0.3,
                         linetype = "22")
-  )
+  ))
 }
 
 # A -log10(P) axis (see .logp_compressor()), with the significance lines' P-values
@@ -88,13 +91,13 @@
                        below = 0) {
   y_breaks <- .logp_breaks(logp_compression, max_logp)
   threshold_logps <- c(sig_logp, suggestive_logp)
-  ggplot2::scale_y_continuous(
+  return(ggplot2::scale_y_continuous(
     breaks = y_breaks$at, labels = y_breaks$labels, limits = c(0, ymax),
     expand = ggplot2::expansion(mult = c(below, 0)),
     sec.axis = ggplot2::dup_axis(name = NULL, breaks = threshold_logps,
                                  labels = parse(text = vapply(10^-threshold_logps,
                                                               .p_value_plotmath, "")))
-  )
+  ))
 }
 
 # Lead variants in the order they are labelled: alternately the next one by
@@ -102,7 +105,7 @@
 # both of a plot's axes rather than only the most significant loci.
 .label_order <- function(leads, ...) {
   ranked <- lapply(list(...), function(score) leads[order(-score)])
-  unique(as.vector(do.call(rbind, ranked)))
+  return(unique(as.vector(do.call(rbind, ranked))))
 }
 
 # Locus labels (see .locus_labels()) placed with ggrepel, repelling from the
@@ -116,15 +119,16 @@
                                  label = character(nrow(nearby_points)),
                                  fontface = rep("plain", nrow(nearby_points)),
                                  colour = rep(.ink$primary, nrow(nearby_points))))
-  ggrepel::geom_text_repel(
+  return(ggrepel::geom_text_repel(
     data = repel_data,
     mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label,
                            fontface = .data$fontface),
     colour = repel_data$colour, size = base_size * .text_size$label / ggplot2::.pt,
-    family = .font_family(), min.segment.length = 0, segment.colour = .ink$muted, segment.size = 0.25,
-    bg.colour = "white", bg.r = 0.12, max.overlaps = Inf, seed = 42, direction = "both", nudge_y = nudge_y,
+    family = .font_family(), min.segment.length = 0, segment.colour = .ink$muted,
+    segment.size = 0.25, bg.colour = "white", bg.r = 0.12, max.overlaps = Inf, seed = 42,
+    direction = "both", nudge_y = nudge_y,
     ylim = ylim, box.padding = 0.4, point.padding = 0.15, force = 3
-  )
+  ))
 }
 
 # A broken-axis mark where an axis changes scale: a white gap across the
@@ -136,11 +140,11 @@
 .break_mark <- function(lower, upper, axis = c("y", "x")) {
   axis <- match.arg(axis)
   if (axis == "y") {
-    ggplot2::annotate("rect", xmin = -Inf, xmax = Inf, ymin = lower, ymax = upper,
-                      fill = "white", colour = NA)
+    return(ggplot2::annotate("rect", xmin = -Inf, xmax = Inf, ymin = lower, ymax = upper,
+                             fill = "white", colour = NA))
   } else {
-    ggplot2::annotate("rect", ymin = -Inf, ymax = Inf, xmin = lower, xmax = upper,
-                      fill = "white", colour = NA)
+    return(ggplot2::annotate("rect", ymin = -Inf, ymax = Inf, xmin = lower, xmax = upper,
+                             fill = "white", colour = NA))
   }
 }
 
@@ -154,10 +158,10 @@
   edges <- c(effect_axis_spec$at - gap,
              effect_axis_spec$trans$inverse(effect_axis_spec$at + gap))
   sides <- if (signed) c(1, -1) else 1
-  lapply(sides, function(side_sign) {
+  return(lapply(sides, function(side_sign) {
     gap_edges <- sort(side_sign * edges)
-    .break_mark(gap_edges[1], gap_edges[2], axis)
-  })
+    return(.break_mark(gap_edges[1], gap_edges[2], axis))
+  }))
 }
 
 # A rule along the foot of a -log10(P) panel that has an effect track beneath
@@ -167,8 +171,8 @@
 .ground_width <- 0.6
 
 .ground_rule <- function() {
-  ggplot2::theme(axis.line.x.bottom = ggplot2::element_line(colour = .ink$secondary,
-                                                            linewidth = .ground_width))
+  return(ggplot2::theme(axis.line.x.bottom = ggplot2::element_line(colour = .ink$secondary,
+                                                                   linewidth = .ground_width)))
 }
 
 # Text as a plotmath string constant, quotes escaped.
@@ -179,5 +183,5 @@
 .effect_title <- function(signed, log_or, allele) {
   if (!signed) return(if (log_or) "OR (risk allele)" else quote(group("|", beta, "|")))
   allele_text <- if (identical(allele, "minor")) "(minor allele)" else "(effect allele)"
-  if (log_or) paste("OR", allele_text) else bquote(beta ~ .(allele_text))
+  return(if (log_or) paste("OR", allele_text) else bquote(beta ~ .(allele_text)))
 }

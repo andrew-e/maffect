@@ -68,7 +68,6 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
     return(invisible(.artifact_frame()))
   }
   artifacts <- .artifact_table(sumstats, threshold, window, ratio, z)
-  lead_rows <- artifacts$row
   artifacts$row <- NULL
   if (!nrow(artifacts)) return(artifacts)
   if (isTRUE(annotate == "nearest_gene")) {
@@ -81,17 +80,17 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
   if (any(artifacts$flagged)) {
     .artifact_message(artifacts, build)
   }
-  artifacts
+  return(artifacts)
 }
 
 # The empty artefact table, with all the columns of a full one.
 .artifact_frame <- function() {
-  data.frame(snp = character(0), chr = character(0), pos = numeric(0),
-             logp = numeric(0), beta = numeric(0), se = numeric(0),
-             af_case = numeric(0), af_ctrl = numeric(0), crude_or = numeric(0),
-             discrepancy = numeric(0), ratio = numeric(0),
-             z_discrepancy = numeric(0), direction_disagrees = logical(0),
-             flagged = logical(0), row = integer(0), stringsAsFactors = FALSE)
+  return(data.frame(snp = character(0), chr = character(0), pos = numeric(0),
+                    logp = numeric(0), beta = numeric(0), se = numeric(0),
+                    af_case = numeric(0), af_ctrl = numeric(0), crude_or = numeric(0),
+                    discrepancy = numeric(0), ratio = numeric(0),
+                    z_discrepancy = numeric(0), direction_disagrees = logical(0),
+                    flagged = logical(0), row = integer(0), stringsAsFactors = FALSE))
 }
 
 # The artefact comparison for the lead variant of every genome-wide
@@ -126,7 +125,7 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
   artifacts$flagged <- artifacts$ratio >= ratio &
     !is.na(artifacts$z_discrepancy) & artifacts$z_discrepancy >= z
   artifacts$row <- lead[judgeable]
-  artifacts
+  return(artifacts)
 }
 
 # One message about the flagged variants, shared by find_artifacts() and the
@@ -141,6 +140,7 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
           " disagree", if (just_one) "s with its" else " with their",
           " own case/control allele frequencies (worst: ",
           artifacts$snp[worst], " near ", gene, "); see find_artifacts() for the numbers.")
+  return(invisible(NULL))
 }
 
 # The rows, in `sumstats`, of the flagged lead variants, for the plots' flag markers.
@@ -151,5 +151,5 @@ find_artifacts <- function(data, threshold = 5e-8, window = 5e5,
   artifacts <- .artifact_table(sumstats, threshold, window, ratio, z)
   if (!any(artifacts$flagged)) return(integer(0))
   .artifact_message(artifacts, build)
-  artifacts$row[artifacts$flagged]
+  return(artifacts$row[artifacts$flagged])
 }

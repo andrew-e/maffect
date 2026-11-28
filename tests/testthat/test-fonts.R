@@ -12,9 +12,9 @@ test_that("one family name is registered with every kind of device", {
 
 test_that("every text the plots draw is in the package's family, labels included", {
   text_families <- function(plot) {
-    unlist(lapply(plot$layers, function(l) {
-      if (inherits(l$geom, c("GeomText", "GeomTextRepel"))) l$aes_params$family
-    }))
+    return(unlist(lapply(plot$layers, function(l) {
+      return(if (inherits(l$geom, c("GeomText", "GeomTextRepel"))) l$aes_params$family)
+    })))
   }
   b <- manhattan(gw, suggestive = 1e-5)
   expect_equal(b[[1]]$theme$text$family, "maffect-sans")

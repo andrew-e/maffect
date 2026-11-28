@@ -114,7 +114,8 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
     }
     n_strata <- nlevels(variant_stratum)
     if (n_strata > 30) {
-      stop(sprintf("`by = \"%s\"` gives %d groups, too many to draw; bin a continuous column first.",
+      stop(sprintf(paste0("`by = \"%s\"` gives %d groups, too many to draw; ",
+                          "bin a continuous column first."),
                    by, n_strata), call. = FALSE)
     }
     facet <- n_strata > 4
@@ -146,11 +147,12 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
     size <- stratum_size[level_index]
     if (!size) return(NA_real_)
     offset <- block_start[level_index]
-    .lambda_gc(if (size %% 2) {
+    median_logp <- if (size %% 2) {
       sorted_logp[offset + (size + 1) / 2]
     } else {
       (sorted_logp[offset + size / 2] + sorted_logp[offset + size / 2 + 1]) / 2
-    })
+    }
+    return(.lambda_gc(median_logp))
   }, 0)
 
   max_logp <- max(sorted_logp)
@@ -166,12 +168,14 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
   present <- levels(variant_stratum)[stratum_size > 0]
   bands <- do.call(rbind, lapply(which(stratum_size > 0), function(level_index) {
     rank <- unique(round(10^seq(0, log10(stratum_size[level_index]), length.out = 500)))
-    data.frame(cls = levels(variant_stratum)[level_index],
-               x = -log10((rank - 0.5) / stratum_size[level_index]),
-               ci_lower = logp_compression$f(-log10(
-                 stats::qbeta(0.975, rank, stratum_size[level_index] - rank + 1))),
-               ci_upper = logp_compression$f(-log10(
-                 stats::qbeta(0.025, rank, stratum_size[level_index] - rank + 1))))
+    return(data.frame(cls = levels(variant_stratum)[level_index],
+                      x = -log10((rank - 0.5) / stratum_size[level_index]),
+                      ci_lower = logp_compression$f(
+                        -log10(stats::qbeta(0.975, rank, stratum_size[level_index] - rank + 1))
+                      ),
+                      ci_upper = logp_compression$f(
+                        -log10(stats::qbeta(0.025, rank, stratum_size[level_index] - rank + 1))
+                      )))
   }))
   x_max <- max(expected)
   diagonal <- data.frame(x = seq(0, x_max, length.out = 200))
@@ -189,20 +193,20 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
     legend_labels <- as.expression(lapply(seq_along(present), function(position) {
       level_index <- match(present[position], levels(variant_stratum))
       if (!show_stratum_lambda[level_index]) {
-        legend_labels[[position]]
+        return(legend_labels[[position]])
       } else {
-        bquote(.(legend_labels[[position]]) ~~~
-                 lambda == .(format_lambda(stratum_lambda[level_index])))
+        return(bquote(.(legend_labels[[position]]) ~ ~ ~
+                        lambda == .(format_lambda(stratum_lambda[level_index]))))
       }
     }))
   }
   if (facet) {
     strip <- vapply(present, function(level) {
       level_index <- match(level, levels(variant_stratum))
-      paste0(.plotmath_string(level),
-             if (show_stratum_lambda[level_index]) {
-               paste0(" ~~~ lambda == '", format_lambda(stratum_lambda[level_index]), "'")
-             })
+      return(paste0(.plotmath_string(level),
+                    if (show_stratum_lambda[level_index]) {
+                      paste0(" ~~~ lambda == '", format_lambda(stratum_lambda[level_index]), "'")
+                    }))
     }, "")
     point_data$strip <- factor(strip[as.character(point_data$cls)], levels = unname(strip))
     bands$strip <- factor(strip[as.character(bands$cls)], levels = unname(strip))
@@ -211,8 +215,10 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
   plot <- ggplot2::ggplot()
   if (ci) {
     plot <- plot + ggplot2::geom_ribbon(
-      data = bands, ggplot2::aes(x = .data$x, ymin = .data$ci_lower, ymax = .data$ci_upper, group = .data$cls),
-      fill = .ink$noise, alpha = 0.2, colour = NA)
+      data = bands,
+      ggplot2::aes(x = .data$x, ymin = .data$ci_lower, ymax = .data$ci_upper, group = .data$cls),
+      fill = .ink$noise, alpha = 0.2, colour = NA
+    )
   }
   if (!is.null(logp_compression$at)) plot <- plot + .axis_break(logp_compression$at, y_max)
   plot <- plot +
@@ -229,7 +235,9 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
       guide = if (by != "none" && !facet) {
         ggplot2::guide_legend(nrow = if (length(present) > 2) 2 else 1, byrow = TRUE,
                               override.aes = list(size = 2.6 * point_scale))
-      } else "none"
+      } else {
+        "none"
+      }
     )
   if (facet) {
     plot <- plot + ggplot2::facet_wrap(~strip, labeller = ggplot2::label_parsed)
@@ -245,7 +253,7 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
                                      size = base_size * .text_size$legend / ggplot2::.pt,
                                      colour = .ink$primary, family = .font_family())
   }
-  plot +
+  plot <- plot +
     ggplot2::scale_x_continuous(limits = c(0, x_max * 1.02), expand = ggplot2::expansion(0)) +
     ggplot2::scale_y_continuous(
       breaks = y_breaks$at, labels = y_breaks$labels, limits = c(0, y_max),
@@ -258,15 +266,18 @@ qq_plot <- function(data, ..., by = c("maf", "none"), maf_breaks = c(0.001, 0.01
     theme_maffect(base_size = base_size) + .legend_on_top(base_size) +
     ggplot2::theme(
       panel.grid.major.x = ggplot2::element_line(colour = .ink$grid, linewidth = 0.3),
-      axis.text.y.right = ggplot2::element_text(colour = .ink$muted, size = base_size * .text_size$note,
+      axis.text.y.right = ggplot2::element_text(colour = .ink$muted,
+                                                size = base_size * .text_size$note,
                                                 hjust = 0)
     )
+  return(plot)
 }
 
 # Genomic inflation from the median -log10(P): the 1-df chi-square at the
 # median P-value over its expected median, on the log scale so that it never
 # underflows.
 .lambda_gc <- function(median_logp) {
-  stats::qchisq(-median_logp * log(10), df = 1, lower.tail = FALSE, log.p = TRUE) /
+  lambda_gc <- stats::qchisq(-median_logp * log(10), df = 1, lower.tail = FALSE, log.p = TRUE) /
     stats::qchisq(0.5, df = 1)
+  return(lambda_gc)
 }

@@ -124,7 +124,7 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
                                    max_estimate = max(abs(loci$beta)))
   point_scale <- point_size * base_size / 10
 
-  ggplot2::ggplot(loci, ggplot2::aes(y = .data$row)) +
+  forest <- ggplot2::ggplot(loci, ggplot2::aes(y = .data$row)) +
     .effect_break(effect_axis_spec, top, signed = TRUE, axis = "x") +
     ggplot2::geom_vline(xintercept = 0, colour = .ink$axis, linewidth = 0.4) +
     ggplot2::geom_linerange(ggplot2::aes(xmin = .data$ci_lower, xmax = .data$ci_upper),
@@ -136,7 +136,9 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
       drop = FALSE, name = "Minor allele frequency",
       guide = if (has_maf) {
         ggplot2::guide_legend(override.aes = list(size = 3))
-      } else "none"
+      } else {
+        "none"
+      }
     ) +
     ggplot2::scale_x_continuous(
       transform = effect_axis_spec$trans, limits = c(-top, top), oob = scales::oob_squish,
@@ -152,12 +154,13 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
     ggplot2::theme(
       panel.grid.major.x = ggplot2::element_line(colour = .ink$grid, linewidth = 0.3)
     )
+  return(forest)
 }
 
 .forest_empty <- function(threshold, log_or, allele, base_size) {
   p_expression <- parse(text = paste("italic(P) <", .p_value_plotmath(threshold)))[[1]]
   message("No loci reach P < ", format(threshold), "; the forest plot is empty.")
-  ggplot2::ggplot() +
+  empty_forest <- ggplot2::ggplot() +
     ggplot2::annotate("text", x = 0, y = 0, colour = .ink$muted, family = .font_family(),
                       size = base_size * .text_size$legend / ggplot2::.pt,
                       label = deparse(bquote("No loci reach" ~ .(p_expression))), parse = TRUE) +
@@ -165,6 +168,7 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
     theme_maffect(base_size = base_size) +
     ggplot2::theme(axis.text = ggplot2::element_blank(),
                    panel.grid.major.y = ggplot2::element_blank())
+  return(empty_forest)
 }
 
 # Row labels, as plotmath: the nearest gene on the left, in ink, and its
@@ -173,23 +177,24 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
 # IDs are shortened to chr:pos: the alleles would make them half the width of
 # a single-column figure.
 .forest_row_labels <- function(gene, snp) {
-  list(left = ifelse(is.na(gene), .plotmath_string(snp), sprintf("italic(%s)", .plotmath_string(gene))),
-       right = ifelse(is.na(gene), "''", .plotmath_string(.short_variant_id(snp))))
+  return(list(left = ifelse(is.na(gene), .plotmath_string(snp),
+                            sprintf("italic(%s)", .plotmath_string(gene))),
+              right = ifelse(is.na(gene), "''", .plotmath_string(.short_variant_id(snp)))))
 }
 
 # The right-hand axis of variant IDs, when any row has a gene on the left.
 .forest_id_axis <- function(row_labels) {
   if (all(row_labels$right == "''")) return(ggplot2::waiver())
-  ggplot2::dup_axis(name = NULL, labels = .as_plotmath(row_labels$right))
+  return(ggplot2::dup_axis(name = NULL, labels = .as_plotmath(row_labels$right)))
 }
 
 # Row-label styling shared by the forest plots: genes in ink, IDs muted.
 .forest_label_theme <- function(base_size) {
-  ggplot2::theme(
+  return(ggplot2::theme(
     axis.text.y = ggplot2::element_text(colour = .ink$primary),
     axis.text.y.right = ggplot2::element_text(colour = .ink$muted, hjust = 0,
                                               size = base_size * .text_size$note)
-  )
+  ))
 }
 
 # forest_plot(compare = ): both GWAS's estimates for one variant per region,
@@ -228,8 +233,8 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
   loci <- lapply(sumstats, function(gwas_sumstats) {
     gwas_loci <- find_loci(gwas_sumstats, threshold = threshold, window = window,
                            annotate = FALSE)
-    gwas_loci[is.finite(gwas_loci$beta) & is.finite(gwas_loci$se),
-              c("chr", "pos", "snp", "logp")]
+    return(gwas_loci[is.finite(gwas_loci$beta) & is.finite(gwas_loci$se),
+                     c("chr", "pos", "snp", "logp")])
   })
   pooled_loci <- rbind(loci[[1]], loci[[2]])
   if (!nrow(pooled_loci)) return(.forest_empty(threshold, log_or, allele, base_size))
@@ -242,22 +247,22 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
   }
   rownames(region_leads) <- NULL
   matched_rows <- lapply(sumstats, function(gwas_sumstats) {
-    .match_variants(region_leads, gwas_sumstats, unique_pos = TRUE)
+    return(.match_variants(region_leads, gwas_sumstats, unique_pos = TRUE))
   })
 
   # Both GWAS's estimates, long: one row per variant and GWAS.
   estimates <- do.call(rbind, lapply(1:2, function(gwas_index) {
     variant_rows <- matched_rows[[gwas_index]]
-    data.frame(group = seq_len(nrow(region_leads)), gwas = names[gwas_index], k = gwas_index,
-               beta = sumstats[[gwas_index]]$beta[variant_rows],
-               se = sumstats[[gwas_index]]$se[variant_rows],
-               logp = sumstats[[gwas_index]]$logp[variant_rows],
-               maf = sumstats[[gwas_index]]$maf[variant_rows],
-               allele = if ("allele" %in% names(sumstats[[gwas_index]]))
-                 sumstats[[gwas_index]]$allele[variant_rows] else NA_character_,
-               other = if ("other_allele" %in% names(sumstats[[gwas_index]]))
-                 sumstats[[gwas_index]]$other_allele[variant_rows] else NA_character_,
-               stringsAsFactors = FALSE)
+    return(data.frame(group = seq_len(nrow(region_leads)), gwas = names[gwas_index], k = gwas_index,
+                      beta = sumstats[[gwas_index]]$beta[variant_rows],
+                      se = sumstats[[gwas_index]]$se[variant_rows],
+                      logp = sumstats[[gwas_index]]$logp[variant_rows],
+                      maf = sumstats[[gwas_index]]$maf[variant_rows],
+                      allele = if ("allele" %in% names(sumstats[[gwas_index]]))
+                        sumstats[[gwas_index]]$allele[variant_rows] else NA_character_,
+                      other = if ("other_allele" %in% names(sumstats[[gwas_index]]))
+                        sumstats[[gwas_index]]$other_allele[variant_rows] else NA_character_,
+                      stringsAsFactors = FALSE))
   }))
   estimates <- .align_alleles(estimates, region_leads, names)
   estimates <- estimates[is.finite(estimates$beta) & is.finite(estimates$se), ]
@@ -272,13 +277,15 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
 
   # Groups from the largest |beta| (top) down; the first GWAS above the second.
   largest_effect <- vapply(seq_len(nrow(region_leads)), function(group) {
-    max(abs(estimates$beta[estimates$group == group]), 0)
+    return(max(abs(estimates$beta[estimates$group == group]), 0))
   }, 0)
   group_rank <- order(order(largest_effect))   # 1 = smallest, at the bottom
   estimates$y <- group_rank[estimates$group] + ifelse(estimates$k == 1, 0.18, -0.18)
   gene <- if (isTRUE(annotate == "nearest_gene")) {
     nearest_gene(region_leads$chr, region_leads$pos, build = build)$gene
-  } else rep(NA_character_, nrow(region_leads))
+  } else {
+    rep(NA_character_, nrow(region_leads))
+  }
   row_labels <- lapply(.forest_row_labels(gene, region_leads$snp),
                        function(side_labels) side_labels[order(group_rank)])
   estimates$ci_lower <- estimates$beta - 1.96 * estimates$se
@@ -290,7 +297,8 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
   strong <- estimates[estimates$logp >= sig_logp, ]
   weak <- estimates[estimates$logp < sig_logp, ]
 
-  top <- max(min(max(abs(c(estimates$ci_lower, estimates$ci_upper))), 1.6 * max(abs(estimates$beta))),
+  top <- max(min(max(abs(c(estimates$ci_lower, estimates$ci_upper))),
+                 1.6 * max(abs(estimates$beta))),
              1e-12)
   effect_axis_spec <- .effect_axis(abs(strong$beta), top, effect_scale,
                                    max_estimate = max(abs(estimates$beta)))
@@ -300,7 +308,7 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
   shapes <- stats::setNames(c(21, 23), names)
   p_expression <- parse(text = paste("italic(P) >=", .p_value_plotmath(threshold)))[[1]]
 
-  ggplot2::ggplot(estimates, ggplot2::aes(y = .data$y)) +
+  forest <- ggplot2::ggplot(estimates, ggplot2::aes(y = .data$y)) +
     ggplot2::annotate("rect", xmin = -Inf, xmax = Inf, ymin = bands - 0.5, ymax = bands + 0.5,
                       fill = .ink$band, colour = NA) +
     .effect_break(effect_axis_spec, top, signed = TRUE, axis = "x") +
@@ -319,13 +327,16 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
       drop = FALSE, name = "Minor allele frequency",
       guide = if (has_maf) {
         ggplot2::guide_legend(order = 1, override.aes = list(shape = 21, size = 3))
-      } else "none"
+      } else {
+        "none"
+      }
     ) +
     ggplot2::scale_colour_manual(values = class_palette$pal, drop = FALSE, guide = "none") +
     ggplot2::scale_shape_manual(
       values = shapes, limits = names, name = NULL,
-      guide = ggplot2::guide_legend(order = 2, override.aes = list(
-        fill = .ink$secondary, colour = "white", size = 3))
+      guide = ggplot2::guide_legend(
+        order = 2, override.aes = list(fill = .ink$secondary, colour = "white", size = 3)
+      )
     ) +
     ggplot2::scale_x_continuous(
       transform = effect_axis_spec$trans, limits = c(-top, top), oob = scales::oob_squish,
@@ -348,6 +359,7 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
       # The two legends' keys on one line, though only the first has a title.
       legend.box.just = "bottom"
     )
+  return(forest)
 }
 
 # Orient the second GWAS's estimates (`estimates$k == 2`) to the first's alleles,
@@ -378,9 +390,9 @@ forest_plot <- function(data, ..., compare = NULL, names = NULL,
             paste(region_leads$snp[unsure], collapse = ", "), ".")
   }
   estimates[estimates$k == 2, ] <- second
-  estimates
+  return(estimates)
 }
 
 .short_variant_id <- function(snp) {
-  sub("^((chr)?[0-9XYMT]+[:_][0-9]+)[:_][^:_]+[:_][^:_]+$", "\\1", snp, ignore.case = TRUE)
+  return(sub("^((chr)?[0-9XYMT]+[:_][0-9]+)[:_][^:_]+[:_][^:_]+$", "\\1", snp, ignore.case = TRUE))
 }

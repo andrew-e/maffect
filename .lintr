@@ -1,0 +1,6 @@
+linters: linters_with_defaults(
+    line_length_linter(100L),
+    return_linter(return_style = "explicit")
+  )
+exclusions: list("data-raw", "dev", "design", "article")
+encoding: "UTF-8"

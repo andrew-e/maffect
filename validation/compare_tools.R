@@ -16,7 +16,8 @@ f <- "validation/data/finngen_R12_E4_HYPERCHOL.gz"
 out <- file.path(tempdir(), paste0(tool, ".png"))
 
 x <- data.table::fread(f, data.table = FALSE, showProgress = FALSE,
-                       select = c("#chrom", "pos", "rsids", "pval", "mlogp", "beta", "sebeta", "af_alt"))
+                       select = c("#chrom", "pos", "rsids", "pval", "mlogp", "beta", "sebeta",
+                                  "af_alt"))
 fg <- x[, c("#chrom", "pos", "rsids", "mlogp", "beta", "sebeta", "af_alt")]   # for maffect
 x$chr <- as.integer(sub("X", "23", x$`#chrom`))
 x$id <- paste(x$chr, x$pos, sep = ":")
@@ -29,7 +30,8 @@ png_device <- function() ragg::agg_png(out, width = 12, height = 6.5, units = "i
 t <- system.time(switch(tool,
   maffect = {
     p <- manhattan(fg, build = "GRCh38")
-    ggplot2::ggsave(out, p, width = 12, height = 6.5, dpi = 150, device = ragg::agg_png, bg = "white")
+    ggplot2::ggsave(out, p, width = 12, height = 6.5, dpi = 150, device = ragg::agg_png,
+                    bg = "white")
   },
   qqman = {
     png_device()
@@ -39,7 +41,8 @@ t <- system.time(switch(tool,
   topr = {
     d <- data.frame(CHROM = x$chr, POS = x$pos, P = x$pval)
     p <- topr::manhattan(d)
-    ggplot2::ggsave(out, p, width = 12, height = 6.5, dpi = 150, device = ragg::agg_png, bg = "white")
+    ggplot2::ggsave(out, p, width = 12, height = 6.5, dpi = 150, device = ragg::agg_png,
+                    bg = "white")
   },
   CMplot = {
     old <- setwd(tempdir())

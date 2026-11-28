@@ -39,10 +39,10 @@ find_loci <- function(data, threshold = 5e-8, window = 5e5,
   out$p <- 10^(-out$logp)
   member_pos <- sumstats$pos[clumps$member]
   out$start <- as.numeric(vapply(seq_len(n_loci), function(locus) {
-    min(member_pos[clumps$locus_of == locus])
+    return(min(member_pos[clumps$locus_of == locus]))
   }, 0))
   out$end <- as.numeric(vapply(seq_len(n_loci), function(locus) {
-    max(member_pos[clumps$locus_of == locus])
+    return(max(member_pos[clumps$locus_of == locus]))
   }, 0))
   out$n_sig <- tabulate(clumps$locus_of, nbins = n_loci)
   rownames(out) <- NULL
@@ -53,5 +53,5 @@ find_loci <- function(data, threshold = 5e-8, window = 5e5,
     out$gene <- nearest$gene
     out$gene_distance <- nearest$distance
   }
-  out
+  return(out)
 }

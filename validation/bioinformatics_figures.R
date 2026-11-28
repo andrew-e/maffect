@@ -12,6 +12,7 @@ save <- function(p, file, w, h) {
   ggplot2::ggsave(file.path(out, file), p, width = w, height = h, dpi = 300,
                   device = ragg::agg_png, bg = "white")
   message("wrote ", file)
+  return(invisible(NULL))
 }
 pad <- ggplot2::theme(plot.margin = ggplot2::margin(t = 22, r = 6, b = 4, l = 22))
 
@@ -24,8 +25,11 @@ fig1 <- suppressMessages({
   b <- effect_vs_maf(fg) + pad
   # B is centred in a narrower column, which patchwork's automatic tags skip
   # (they number only the top level), so both tags are set by hand.
-  tag <- function(p, t) p + ggplot2::labs(tag = t) +
-    ggplot2::theme(plot.tag = ggplot2::element_text(size = 22, face = "bold"))
+  tag <- function(p, t) {
+    tagged <- p + ggplot2::labs(tag = t) +
+      ggplot2::theme(plot.tag = ggplot2::element_text(size = 22, face = "bold"))
+    return(tagged)
+  }
   tag(patchwork::wrap_elements(full = a), "A") /
     (patchwork::plot_spacer() + tag(patchwork::wrap_elements(full = b), "B") +
        patchwork::plot_spacer() + patchwork::plot_layout(widths = c(0.12, 1, 0.12))) +
@@ -37,12 +41,17 @@ save(fig1, "figure1.png", w = 12, h = 12.5)
 # (as in the JOSS paper's figure 4).
 gwas <- simulate_gwas()
 women_loci <- sim_loci[!sim_loci$gene %in% c("HNF1A", "TOP1", "MAFB", "LIPG", "ASGR1"), ]
-women_loci$z <- women_loci$z * ifelse(women_loci$gene %in% c("APOE", "LPA"), 0.6,
-                                      ifelse(women_loci$gene %in% c("ABO", "FADS2", "CELSR2"), 1.3, 1))
-women_loci <- rbind(women_loci, data.frame(
-  gene = c("PNPLA3", "GPAM", "HFE", "PLTP", "ANGPTL4", "LCAT"),
-  maf = c(0.25, 0.30, 0.07, 0.18, 0.004, 0.003),
-  z = c(12, 8, 6.5, 6, -9, 8.5)))
+women_loci$z <- women_loci$z *
+  ifelse(women_loci$gene %in% c("APOE", "LPA"), 0.6,
+         ifelse(women_loci$gene %in% c("ABO", "FADS2", "CELSR2"), 1.3, 1))
+women_loci <- rbind(
+  women_loci,
+  data.frame(
+    gene = c("PNPLA3", "GPAM", "HFE", "PLTP", "ANGPTL4", "LCAT"),
+    maf = c(0.25, 0.30, 0.07, 0.18, 0.004, 0.003),
+    z = c(12, 8, 6.5, 6, -9, 8.5)
+  )
+)
 women <- simulate_gwas(n = 120000, loci = women_loci, seed = 7)
 s1 <- suppressMessages({
   a <- volcano_plot(gwas, max_labels = 12) + pad

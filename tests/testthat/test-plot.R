@@ -7,9 +7,9 @@ point_layer <- function(plot, which = c("solid", "hollow")) {
   which <- match.arg(which)
   param <- if (which == "solid") "colour" else "fill"
   i <- which(vapply(plot$layers, function(l) {
-    inherits(l$geom, "GeomPoint") && identical(l$aes_params[[param]], "white")
+    return(inherits(l$geom, "GeomPoint") && identical(l$aes_params[[param]], "white"))
   }, logical(1)))
-  ggplot2::layer_data(plot, i)
+  return(ggplot2::layer_data(plot, i))
 }
 
 test_that("the full plot builds, with an effect track", {
@@ -24,7 +24,10 @@ test_that("the plot renders on the default pdf() device", {
   # encoding; everything special must go through plotmath.
   f <- tempfile(fileext = ".pdf")
   grDevices::pdf(f)
-  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  on.exit({
+    grDevices::dev.off()
+    unlink(f)
+  }, add = TRUE)
   or <- gw
   or$OR <- exp(or$BETA)
   or$BETA <- NULL
@@ -75,7 +78,7 @@ test_that("a table of labels can name any variant, by ID or by position", {
   label_text <- function(p) {
     i <- which(vapply(p[[1]]$layers, function(l) inherits(l$geom, "GeomTextRepel"), logical(1)))
     lab <- ggplot2::layer_data(p[[1]], i)$label
-    lab[lab != ""]
+    return(lab[lab != ""])
   }
   # A variant far from significance, at a position that as.character() writes
   # as "5.5e+07".
@@ -121,7 +124,7 @@ test_that("suggestive peaks are drawn, labelled and kept off the track", {
   weak_pos <- weak$x - lay$offset[findInterval(weak$x, lay$start)]
   weak_chr <- lay$chr[findInterval(weak$x, lay$start)]
   near_gws <- vapply(seq_along(weak_pos), function(i) {
-    any(gws_lead$chr == weak_chr[i] & abs(gws_lead$pos - weak_pos[i]) <= 5e5)
+    return(any(gws_lead$chr == weak_chr[i] & abs(gws_lead$pos - weak_pos[i]) <= 5e5))
   }, logical(1))
   expect_gt(nrow(weak), 0)
   expect_false(any(near_gws))
@@ -139,7 +142,8 @@ test_that("suggestive peaks are drawn, labelled and kept off the track", {
   # rather than all above the significance line; without them, labels stay
   # above it.
   ylim_low <- function(p) {
-    Filter(function(l) inherits(l$geom, "GeomTextRepel"), p[[1]]$layers)[[1]]$geom_params$ylim[1]
+    labels <- Filter(function(l) inherits(l$geom, "GeomTextRepel"), p[[1]]$layers)[[1]]
+    return(labels$geom_params$ylim[1])
   }
   expect_lt(ylim_low(p), -log10(5e-8))
   expect_gt(ylim_low(p), 5)
@@ -150,8 +154,10 @@ test_that("suggestive peaks are drawn, labelled and kept off the track", {
 
 test_that("the track can show every hit, not just the leads", {
   cloud_layers <- function(p) {
-    Filter(function(l) inherits(l$geom, "GeomPoint") && is.null(l$aes_params$fill) &&
-             !identical(l$aes_params$colour, "white"), p[[2]]$layers)
+    return(Filter(function(l) {
+      return(inherits(l$geom, "GeomPoint") && is.null(l$aes_params$fill) &&
+               !identical(l$aes_params$colour, "white"))
+    }, p[[2]]$layers))
   }
   leads <- manhattan(gw, track_variants = "leads")
   expect_true(all(vapply(cloud_layers(leads), function(l) nrow(l$data), 0) == 0))
@@ -163,8 +169,10 @@ test_that("the track can show every hit, not just the leads", {
   n_cloud <- sum(vapply(seq_along(all_gws[[2]]$layers), function(i) {
     l <- all_gws[[2]]$layers[[i]]
     if (inherits(l$geom, "GeomPoint") && isTRUE(l$aes_params$shape %in% c(1, 16))) {
-      nrow(ggplot2::layer_data(all_gws[[2]], i))
-    } else 0
+      return(nrow(ggplot2::layer_data(all_gws[[2]], i)))
+    } else {
+      return(0)
+    }
   }, 0))
   n_sig <- sum(gw$P < 5e-8 & is.finite(gw$BETA))
   expect_gt(n_cloud, 0)

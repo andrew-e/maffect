@@ -15,10 +15,10 @@
 "genes_grch38"
 
 .gene_table <- function(build) {
-  switch(build,
-         GRCh38 = maffect::genes_grch38,
-         GRCh37 = maffect::genes_grch37,
-         stop("Unknown build '", build, "'.", call. = FALSE))
+  return(switch(build,
+                GRCh38 = maffect::genes_grch38,
+                GRCh37 = maffect::genes_grch37,
+                stop("Unknown build '", build, "'.", call. = FALSE)))
 }
 
 # Genes overlapping chr:start-end, from the bundled table for `build` or a
@@ -27,11 +27,11 @@
   window_genes <- genes %||% .gene_table(build)
   window_genes <- window_genes[.normalise_chr(window_genes$chr) == chr & window_genes$end >= start &
                                  window_genes$start <= end, , drop = FALSE]
-  data.frame(gene = as.character(window_genes$gene), start = as.numeric(window_genes$start),
-             end = as.numeric(window_genes$end),
-             strand = if (is.null(window_genes$strand)) rep("+", nrow(window_genes)) else
-               as.character(window_genes$strand),
-             stringsAsFactors = FALSE)
+  return(data.frame(gene = as.character(window_genes$gene), start = as.numeric(window_genes$start),
+                    end = as.numeric(window_genes$end),
+                    strand = if (is.null(window_genes$strand)) rep("+", nrow(window_genes)) else
+                      as.character(window_genes$strand),
+                    stringsAsFactors = FALSE))
 }
 
 # Rows for a gene track: first fit, the gene at the lead variant first, then
@@ -65,8 +65,8 @@
   nearest_first <- order(distance, genes$start)
   for (gene_index in nearest_first) {
     fits <- vapply(row_spans, function(spans) {
-      all(span_start[gene_index] > spans[, 2] + padding |
-            span_end[gene_index] < spans[, 1] - padding)
+      return(all(span_start[gene_index] > spans[, 2] + padding |
+                   span_end[gene_index] < spans[, 1] - padding))
     }, logical(1))
     row <- which(fits)[1]
     if (is.na(row)) {
@@ -79,7 +79,7 @@
     }
     genes$row[gene_index] <- row
   }
-  genes[nearest_first, ]
+  return(genes[nearest_first, ])
 }
 
 #' Nearest gene to each position
@@ -123,5 +123,5 @@ nearest_gene <- function(chr, pos, build = c("GRCh38", "GRCh37"), genes = NULL,
       distance[position] <- min(gene_distance)
     }
   }
-  data.frame(gene = gene, distance = distance, stringsAsFactors = FALSE)
+  return(data.frame(gene = gene, distance = distance, stringsAsFactors = FALSE))
 }

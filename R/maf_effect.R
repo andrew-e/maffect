@@ -77,7 +77,7 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
   }
   signed <- effects == "signed"
   label_col <- if (is.character(labels) && length(labels) == 1L &&
-                    !labels %in% c("nearest_gene", "snp")) labels
+                     !labels %in% c("nearest_gene", "snp")) labels
   sumstats <- .standardise(data, ..., keep = label_col, ids = FALSE, ccafs = TRUE)
   if (!isTRUE(attr(sumstats, "has_effect"))) {
     stop("effect_vs_maf() needs effect size and standard error columns; ",
@@ -163,7 +163,7 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
   }
   boundary <- .clip_boundary(boundary, top)
 
-  ggplot2::ggplot() +
+  maf_plot <- ggplot2::ggplot() +
     ggplot2::annotate("rect", xmin = bands$xmin, xmax = bands$xmax, ymin = -Inf, ymax = Inf,
                       fill = .ink$band, colour = NA) +
     ggplot2::geom_hline(yintercept = 0, colour = .ink$axis, linewidth = 0.4) +
@@ -194,6 +194,7 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
       axis.text.y.right = ggplot2::element_text(colour = .ink$muted, hjust = 0,
                                                 size = base_size * .text_size$note)
     )
+  return(maf_plot)
 }
 
 # The constant of the typical standard error: SE(beta) ~ c / sqrt(2 f (1 - f))
@@ -204,8 +205,8 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
 .typical_se_constant <- function(sumstats) {
   usable <- is.finite(sumstats$se) & is.finite(sumstats$maf) & sumstats$maf > 0
   if (!any(usable)) return(NA_real_)
-  stats::median(sumstats$se[usable] *
-                  sqrt(2 * sumstats$maf[usable] * (1 - sumstats$maf[usable])))
+  return(stats::median(sumstats$se[usable] *
+                         sqrt(2 * sumstats$maf[usable] * (1 - sumstats$maf[usable]))))
 }
 
 # The detection boundary over the frequency range [min_maf, 0.5]: the smallest
@@ -221,15 +222,15 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
   curves <- unlist(
     lapply(sort(power), function(power_level) {
       z_multiplier <- stats::qnorm(1 - threshold / 2) + stats::qnorm(power_level)
-      lapply(sides, function(side) {
-        data.frame(curve = paste(power_level, side, sep = "-"), power = power_level,
-                   side = side, x = log10(freq), y = side * z_multiplier * se,
-                   stringsAsFactors = FALSE)
-      })
+      return(lapply(sides, function(side) {
+        return(data.frame(curve = paste(power_level, side, sep = "-"), power = power_level,
+                          side = side, x = log10(freq), y = side * z_multiplier * se,
+                          stringsAsFactors = FALSE))
+      }))
     }),
     recursive = FALSE
   )
-  do.call(rbind, curves)
+  return(do.call(rbind, curves))
 }
 
 # The boundary where it is on the axis: a curve that rises past the top of the
@@ -249,19 +250,19 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
     edge <- curve[last_above, ]
     edge$x <- curve$x[last_above] + fraction * (curve$x[last_above + 1] - curve$x[last_above])
     edge$y <- sign(curve$y[last_above]) * top
-    rbind(edge, curve[!above_top, ])
+    return(rbind(edge, curve[!above_top, ]))
   })
   clipped <- do.call(rbind, clipped)
-  if (is.null(clipped) || !nrow(clipped)) NULL else clipped
+  return(if (is.null(clipped) || !nrow(clipped)) NULL else clipped)
 }
 
 # The boundary's curve(s), over the cloud.
 .boundary_layers <- function(boundary) {
   if (is.null(boundary)) return(NULL)
-  ggplot2::geom_line(
+  return(ggplot2::geom_line(
     data = boundary, ggplot2::aes(x = .data$x, y = .data$y, group = .data$curve),
     colour = .ink$secondary, linewidth = 0.35
-  )
+  ))
 }
 
 # Each power is named in the right-hand margin, level with the common end of
@@ -271,6 +272,6 @@ effect_vs_maf <- function(data, ..., build = c("GRCh38", "GRCh37"),
   if (is.null(boundary)) return(ggplot2::waiver())
   upper_curves <- boundary[boundary$side == 1, ]
   curve_ends <- upper_curves[!duplicated(upper_curves$power, fromLast = TRUE), ]
-  ggplot2::dup_axis(name = NULL, breaks = curve_ends$y,
-                    labels = sprintf("%g%% power", 100 * curve_ends$power))
+  return(ggplot2::dup_axis(name = NULL, breaks = curve_ends$y,
+                           labels = sprintf("%g%% power", 100 * curve_ends$power)))
 }

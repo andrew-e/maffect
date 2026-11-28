@@ -3,10 +3,11 @@
 
 make_rows <- function(n = 6) {
   set.seed(1)
-  data.frame(chr = rep(c(1, 23), length.out = n), pos = seq_len(n) * 1000,
-             id = paste0("rs", seq_len(n)), af = c(0.2, 0.7, 0.001, 0.4, 0.05, 0.9)[seq_len(n)],
-             beta = c(0.3, -0.2, 1.5, 0.1, -0.4, 0.2)[seq_len(n)], se = 0.05,
-             p = c(1e-10, 1e-3, 1e-9, 0.5, 1e-12, 0.2)[seq_len(n)])
+  return(data.frame(chr = rep(c(1, 23), length.out = n), pos = seq_len(n) * 1000,
+                    id = paste0("rs", seq_len(n)),
+                    af = c(0.2, 0.7, 0.001, 0.4, 0.05, 0.9)[seq_len(n)],
+                    beta = c(0.3, -0.2, 1.5, 0.1, -0.4, 0.2)[seq_len(n)], se = 0.05,
+                    p = c(1e-10, 1e-3, 1e-9, 0.5, 1e-12, 0.2)[seq_len(n)]))
 }
 
 test_that("REGENIE binary-trait output is read, keeping the additive test", {
@@ -81,8 +82,8 @@ test_that("a plot whose hits are all suggestive draws without warnings", {
 # example/test_bin_out_firth_Y1.regenie) and SAIGE (saigegit/SAIGE,
 # extdata/output/example_binary.SAIGE.vcf.genotype*.txt), read as they are.
 read_fixture <- function(f) {
-  utils::read.table(test_path("fixtures", f), header = TRUE, sep = "", check.names = FALSE,
-                    stringsAsFactors = FALSE)
+  return(utils::read.table(testthat::test_path("fixtures", f), header = TRUE, sep = "",
+                           check.names = FALSE, stringsAsFactors = FALSE))
 }
 
 test_that("REGENIE's own example output gives its -log10 P exactly", {

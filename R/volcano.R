@@ -49,7 +49,7 @@ volcano_plot <- function(data, ..., build = c("GRCh38", "GRCh37"), threshold = 5
   build <- match.arg(build)
   effect_scale <- match.arg(effect_scale)
   label_col <- if (is.character(labels) && length(labels) == 1L &&
-                    !labels %in% c("nearest_gene", "snp")) labels
+                     !labels %in% c("nearest_gene", "snp")) labels
   sumstats <- .standardise(data, ..., keep = label_col, ids = FALSE, ccafs = TRUE)
   if (!isTRUE(attr(sumstats, "has_effect"))) {
     stop("volcano_plot() needs effect size and standard error columns; ",
@@ -122,7 +122,7 @@ volcano_plot <- function(data, ..., build = c("GRCh38", "GRCh37"), threshold = 5
   if (!is.null(logp_compression$at)) {
     plot <- plot + .axis_break(logp_compression$at, y_max)
   }
-  plot +
+  plot <- plot +
     ggplot2::geom_vline(xintercept = 0, colour = .ink$axis, linewidth = 0.4) +
     ggplot2::geom_point(data = noise, ggplot2::aes(x = .data$x, y = .data$y),
                         colour = .ink$noise, size = 0.45 * point_scale, stroke = 0) +
@@ -144,7 +144,9 @@ volcano_plot <- function(data, ..., build = c("GRCh38", "GRCh37"), threshold = 5
     theme_maffect(base_size = base_size) + .legend_on_top(base_size) +
     ggplot2::theme(
       panel.grid.major.x = ggplot2::element_line(colour = .ink$grid, linewidth = 0.3),
-      axis.text.y.right = ggplot2::element_text(colour = .ink$muted, size = base_size * .text_size$note,
+      axis.text.y.right = ggplot2::element_text(colour = .ink$muted,
+                                                size = base_size * .text_size$note,
                                                 hjust = 0)
     )
+  return(plot)
 }

@@ -2,7 +2,7 @@ gw <- simulate_gwas(n_variants = 5e4, seed = 1)
 
 forest_points <- function(p) {
   i <- which(vapply(p$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1)))
-  ggplot2::layer_data(p, i)
+  return(ggplot2::layer_data(p, i))
 }
 
 test_that("the forest plot builds and renders on the default pdf() device", {
@@ -11,7 +11,10 @@ test_that("the forest plot builds and renders on the default pdf() device", {
   expect_silent(ggplot2::ggplot_build(p))
   f <- tempfile(fileext = ".pdf")
   grDevices::pdf(f)
-  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  on.exit({
+    grDevices::dev.off()
+    unlink(f)
+  }, add = TRUE)
   expect_no_error(print(p))
 })
 
@@ -34,8 +37,8 @@ test_that("one row per lead variant, largest effect at the top", {
 
 test_that("rows are labelled with the nearest gene, and its variant ID on the right", {
   row_labels <- function(p, side = "y") {
-    vapply(ggplot2::ggplot_build(p)$layout$panel_params[[1]][[side]]$get_labels(),
-           function(e) paste(deparse(e), collapse = ""), "")
+    return(vapply(ggplot2::ggplot_build(p)$layout$panel_params[[1]][[side]]$get_labels(),
+                  function(e) paste(deparse(e), collapse = ""), ""))
   }
   loci <- find_loci(gw)
   p <- forest_plot(gw)
@@ -84,7 +87,7 @@ test_that("chr:pos:ref:alt IDs are shortened beside gene names", {
                c("11:116828494", "chr1_55039974", "rs123", "X:100"))
 })
 
-# forest_plot(compare = )
+# forest_plot() with `compare`
 
 gw2 <- replicate_gwas(gw)
 
@@ -92,21 +95,21 @@ compare_points <- function(p, which = c("solid", "hollow")) {
   which <- match.arg(which)
   param <- if (which == "solid") "colour" else "fill"
   i <- which(vapply(p$layers, function(l) {
-    inherits(l$geom, "GeomPoint") && identical(l$aes_params[[param]], "white")
+    return(inherits(l$geom, "GeomPoint") && identical(l$aes_params[[param]], "white"))
   }, logical(1)))
-  ggplot2::layer_data(p, i)
+  return(ggplot2::layer_data(p, i))
 }
 # Estimates by row: the first GWAS is drawn just above each row, the second
 # just below.
 estimates <- function(p) {
   pts <- rbind(compare_points(p, "solid")[, c("x", "y")],
                compare_points(p, "hollow")[, c("x", "y")])
-  data.frame(row = round(pts$y), gwas = ifelse(pts$y > round(pts$y), 1L, 2L), beta = pts$x)
+  return(data.frame(row = round(pts$y), gwas = ifelse(pts$y > round(pts$y), 1L, 2L), beta = pts$x))
 }
 pooled_regions <- function(a, b) {
   cols <- c("chr", "pos", "snp", "logp")
   pool <- rbind(find_loci(a, annotate = FALSE)[, cols], find_loci(b, annotate = FALSE)[, cols])
-  pool[.clump_loci(pool, -log10(5e-8), 5e5)$lead, ]
+  return(pool[.clump_loci(pool, -log10(5e-8), 5e5)$lead, ])
 }
 
 test_that("a comparison builds and renders on the default pdf() device", {
@@ -115,7 +118,10 @@ test_that("a comparison builds and renders on the default pdf() device", {
   expect_silent(ggplot2::ggplot_build(p))
   f <- tempfile(fileext = ".pdf")
   grDevices::pdf(f)
-  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  on.exit({
+    grDevices::dev.off()
+    unlink(f)
+  }, add = TRUE)
   expect_no_error(print(p))
   expect_equal(p$scales$get_scales("shape")$get_limits(), c("gw", "gw2"))
 })
@@ -154,7 +160,7 @@ test_that("the second GWAS is aligned to the first's alleles", {
   as_is <- function(b) {
     est <- estimates(forest_plot(gw, compare = b, effect_allele = "as_is",
                                  effect_scale = "linear"))
-    est[order(est$row, est$gwas), ]
+    return(est[order(est$row, est$gwas), ])
   }
   expect_equal(as_is(swapped), as_is(gw2))
 

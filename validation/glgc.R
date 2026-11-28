@@ -23,4 +23,3 @@ message("smallest P: ", d$snp[top], ", -log10 P = ", round(d$logp[top], 1))
 l <- find_loci(ldl, eaf = "Freq.A1.1000G.EUR", build = "GRCh37")
 message(nrow(l), " loci at P < 5e-8")
 print(utils::head(l[, c("chr", "pos", "snp", "logp", "beta", "maf", "n_sig", "gene")], 15))
-

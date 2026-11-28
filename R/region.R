@@ -87,7 +87,8 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
                         base_size = 10, point_size = 1) {
   build <- match.arg(build)
   effect_scale <- match.arg(effect_scale)
-  if ((!is.null(snp)) + (!is.null(gene)) + (!is.null(chr) || !is.null(start) || !is.null(end)) > 1) {
+  if ((!is.null(snp)) + (!is.null(gene)) +
+        (!is.null(chr) || !is.null(start) || !is.null(end)) > 1) {
     stop("Give the region as one of `snp`, `gene`, or `chr`, `start` and `end`.", call. = FALSE)
   }
   if (use_ld_info && identical(ld, "ldlink") && !nzchar(token)) {
@@ -146,7 +147,10 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   main_panel <- .region_main(region_variants, ld_class, region, sig_logp, suggestive_logp,
                              floor_logp, lead_id, has_maf, maf_breaks, base_size, point_scale,
                              floor_gap = if (has_effect) 0.03 else 0)
-  if (!has_effect) message("No effect size and standard error for the lead variant; drawing without the effect track.")
+  if (!has_effect) {
+    message("No effect size and standard error for the lead variant; ",
+            "drawing without the effect track.")
+  }
   track_panel <- if (has_effect) {
     .region_track(region_variants, ld_class, region, r2, effect_scale,
                   log_or = identical(attr(sumstats, "effect_scale"), "log_or"),
@@ -163,14 +167,21 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   # little air separate the -log10(P) panel from the effect track.
   for (panel_index in seq_along(panels)) {
     is_last <- panel_index == length(panels)
-    top_margin <- if (panel_index == 1) 6 else if (panel_index == 2 && !is.null(track_panel)) 8 else 2
+    top_margin <- if (panel_index == 1) {
+      6
+    } else if (panel_index == 2 && !is.null(track_panel)) {
+      8
+    } else {
+      2
+    }
     panels[[panel_index]] <- panels[[panel_index]] + .region_x_scale(region, axis = is_last) +
       (if (panel_index == 1 && !is.null(track_panel)) .ground_rule()) +
       ggplot2::theme(plot.margin = ggplot2::margin(top_margin, 10, if (is_last) 4 else 0, 6))
   }
   # Titles added with plot_annotation() take the theme's (large, centred) style.
-  patchwork::wrap_plots(panels, ncol = 1, heights = heights) +
+  region_panel <- patchwork::wrap_plots(panels, ncol = 1, heights = heights) +
     patchwork::plot_annotation(theme = theme_maffect(base_size = base_size))
+  return(region_panel)
 }
 
 # The region and, if given by `snp`, its lead variant (a row of `sumstats`).
@@ -206,8 +217,8 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     return(list(chr = .normalise_chr(chr), start = start, end = end))
   }
   lead_row <- which.max(sumstats$logp)
-  list(chr = sumstats$chr[lead_row], start = sumstats$pos[lead_row] - flank,
-       end = sumstats$pos[lead_row] + flank, lead = lead_row)
+  return(list(chr = sumstats$chr[lead_row], start = sumstats$pos[lead_row] - flank,
+              end = sumstats$pos[lead_row] + flank, lead = lead_row))
 }
 
 # r² of every variant of the region `region_variants` with its lead (row
@@ -233,7 +244,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
                                   token = token),
                          error = function(e) {
                            message(conditionMessage(e), " Drawing without LD.")
-                           NULL
+                           return(NULL)
                          })
     if (is.null(ld_table)) return(NULL)
     ld_source <- paste0("LDlink, ", paste(pop, collapse = "+"))
@@ -242,7 +253,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     query_row <- ld_table[which(ld_table$distance == 0 &
                                   tolower(ld_table$snp) == tolower(lead_id))[1], ]
     if (by_id && nrow(query_row) && !is.na(query_row$pos) &&
-        query_row$pos != region_variants$pos[lead_row]) {
+          query_row$pos != region_variants$pos[lead_row]) {
       warning("LDlink places ", lead_id, " at ", query_row$chr, ":", query_row$pos, ", not ",
               region_variants$chr[lead_row], ":", region_variants$pos[lead_row],
               " as in the data: is `build` right? Matching LD by rsID only.",
@@ -269,7 +280,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   r2[lead_row] <- 1
   message("LD with ", lead_id, " (", ld_source, "): r\u00b2 for ", sum(!is.na(r2)), " of ",
           nrow(region_variants), " variants in the region.")
-  r2
+  return(r2)
 }
 
 # A table of LD in standard columns (snp, chr, pos, r2), from one with columns
@@ -279,7 +290,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   find_column <- function(...) {
     column_index <- match(c(...), lower_names)
     column_index <- column_index[!is.na(column_index)]
-    if (length(column_index)) ld[[column_index[1]]]
+    return(if (length(column_index)) ld[[column_index[1]]])
   }
   if (!is.null(find_column("snp_a"))) {
     is_lead_row <- as.character(find_column("snp_a")) %in% lead_id
@@ -306,7 +317,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   }
   out <- as.data.frame(Filter(Negate(is.null), out), stringsAsFactors = FALSE)
   out$r2 <- as.numeric(out$r2)
-  out
+  return(out)
 }
 
 # r² bins: the lowest also takes variants whose allele frequencies alone cap
@@ -325,7 +336,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   }
   classes <- factor(classes, levels = c(labels, "No LD data"))
   classes[is.na(classes)] <- "No LD data"
-  classes
+  return(classes)
 }
 
 # Colours for the r² bins, light (no LD) to dark: one hue (violet) with
@@ -337,7 +348,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
 .ld_colours <- function(n_colours = 5) {
   ramp <- c("#c1a8f0", "#9974d4", "#7044ac", "#471d77", "#1e043a")
   if (n_colours == length(ramp)) return(ramp)
-  scales::pal_gradient_n(ramp)(seq(0, 1, length.out = n_colours))
+  return(scales::pal_gradient_n(ramp)(seq(0, 1, length.out = n_colours)))
 }
 
 # Shapes (ggstar) for the minor allele frequency classes, most common first:
@@ -354,13 +365,13 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   }
   out[known] <- shapes[seq_along(known)]
   if ("Unknown" %in% levels) out["Unknown"] <- 29   # ggstar: plus filled
-  out
+  return(out)
 }
 
 # Size multipliers that make the shapes look equally large: at the same size
 # a triangle or a star reads smaller than a circle, a square larger.
 .shape_size <- function(shape) {
-  c(`15` = 1, `13` = 0.92, `11` = 1.25, `1` = 1.15, `29` = 1.05)[as.character(shape)]
+  return(c(`15` = 1, `13` = 0.92, `11` = 1.25, `1` = 1.15, `29` = 1.05)[as.character(shape)])
 }
 
 # Fill (r² bin) and shape (frequency class) scales shared by both panels.
@@ -371,37 +382,47 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   present <- levels(region_variants$class)[levels(region_variants$class) %in%
                                              region_variants$class[region_variants$hit |
                                                                      region_variants$lead]]
-  list(
+  return(list(
     ggplot2::scale_fill_manual(
       values = fills, limits = ld_levels, drop = FALSE, labels = .maf_legend_labels(ld_levels),
       # Just r²: the lead is labelled, and a one-row legend then fits a
       # single-column figure.
       name = quote(italic(r)^2),
-      guide = if (legend) ggplot2::guide_legend(order = 1, nrow = 1, override.aes = list(
-        shape = 21, starshape = 15, size = 3 * point_scale, starstroke = 0.3,
-        colour = c(rep(.ink$secondary, length(ld_levels) - 1L), .ink$muted)))
-      else "none"),
+      guide = if (legend) {
+        ggplot2::guide_legend(order = 1, nrow = 1, override.aes = list(
+          shape = 21, starshape = 15, size = 3 * point_scale, starstroke = 0.3,
+          colour = c(rep(.ink$secondary, length(ld_levels) - 1L), .ink$muted)
+        ))
+      } else {
+        "none"
+      }
+    ),
     ggstar::scale_starshape_manual(
       values = shapes, limits = present,
       labels = .maf_legend_labels(present), name = "Minor allele frequency",
       # Shapes need a key only where they differ from the plain circle of a
       # common variant: a key with that circle alone says nothing.
       guide = if (legend && length(present) &&
-                  !identical(present, levels(region_variants$class)[1])) {
+                    !identical(present, levels(region_variants$class)[1])) {
         ggplot2::guide_legend(order = 2, override.aes = list(
           fill = "white", colour = .ink$secondary, starstroke = 0.5,
-          size = 2.8 * point_scale * .shape_size(shapes[present])))
-      } else "none")
-  )
+          size = 2.8 * point_scale * .shape_size(shapes[present])
+        ))
+      } else {
+        "none"
+      }
+    )
+  ))
 }
 
 .region_x_scale <- function(region, axis) {
-  list(
-    ggplot2::scale_x_continuous(limits = c(region$start, region$end), expand = ggplot2::expansion(0),
+  return(list(
+    ggplot2::scale_x_continuous(limits = c(region$start, region$end),
+                                expand = ggplot2::expansion(0),
                                 labels = function(breaks) format(breaks / 1e6, trim = TRUE)),
     ggplot2::labs(x = if (axis) paste0("Position on chromosome ", region$chr, " (Mb)")),
     if (!axis) ggplot2::theme(axis.text.x = ggplot2::element_blank())
-  )
+  ))
 }
 
 # Variants drawn in LD colours: the background as small circles, hits in their
@@ -416,7 +437,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   hits <- hits[order(ifelse(hits$class %in% "Unknown", 0L, as.integer(hits$class))), ]
   lead <- region_variants[region_variants$lead, ]
   shapes <- .maf_shapes(levels(region_variants$class))
-  list(
+  return(list(
     ggplot2::geom_point(data = background,
                         ggplot2::aes(x = .data$pos, y = .data$y, fill = .data$ld),
                         shape = 21,
@@ -432,7 +453,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
                                                 starshape = .data$class),
                       colour = .ink$primary, starstroke = 0.6 * point_scale, show.legend = TRUE,
                       size = 3.6 * point_scale * .shape_size(shapes[as.character(lead$class)]))
-  )
+  ))
 }
 
 # Variants drawn without LD, as in manhattan(): a grey floor and hits in
@@ -450,13 +471,13 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   hits <- region_variants[region_variants$hit, ]
   hits$tier <- factor(ifelse(hits$logp >= sig_logp, "gws", "suggestive"),
                       levels = c("gws", "suggestive"))
-  list(
+  return(list(
     ggplot2::geom_point(data = region_variants[!region_variants$hit, ],
                         ggplot2::aes(x = .data$x, y = .data$y),
                         colour = .ink$noise, size = 0.6 * point_scale, stroke = 0),
     .hit_layers(hits, colour_spec, legend = legend && has_maf, sig_logp, suggestive_logp,
                 point_scale)
-  )
+  ))
 }
 
 .region_main <- function(region_variants, ld_class, region, sig_logp, suggestive_logp, floor_logp,
@@ -482,16 +503,19 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
                            label = lead_id, fontface = "bold", colour = .ink$primary)
   nearby_points <- data.frame(x = region_variants$pos[region_variants$hit],
                               y = y_values[region_variants$hit])
-  main_plot + .repel_labels(lead_label, nearby_points, base_size, nudge_y = 0.06 * y_max) +
+  main_plot <- main_plot +
+    .repel_labels(lead_label, nearby_points, base_size, nudge_y = 0.06 * y_max) +
     .logp_axis(logp_compression, max_logp, y_max, sig_logp, suggestive_logp, below = floor_gap) +
     ggplot2::labs(y = expression(-log[10](italic(P)))) +
     theme_maffect(base_size = base_size) +
     ggplot2::theme(
       panel.grid.major.x = ggplot2::element_line(colour = .ink$grid, linewidth = 0.3),
-      axis.text.y.right = ggplot2::element_text(colour = .ink$muted, size = base_size * .text_size$note,
+      axis.text.y.right = ggplot2::element_text(colour = .ink$muted,
+                                                size = base_size * .text_size$note,
                                                 hjust = 0),
       legend.box = "vertical", legend.box.just = "left"
     )
+  return(main_plot)
 }
 
 # The effect track: |beta| of every hit. The lead, and the strongest variant
@@ -531,8 +555,9 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     ggplot2::geom_segment(data = ci_variants, ggplot2::aes(x = .data$pos, xend = .data$pos, y = 0,
                                                            yend = .data$y),
                           colour = "#cfcec7", linewidth = 0.35) +
-    ggplot2::geom_segment(data = ci_variants, ggplot2::aes(x = .data$pos, xend = .data$pos,
-                                                           y = .data$ci_lower, yend = .data$ci_upper),
+    ggplot2::geom_segment(data = ci_variants,
+                          ggplot2::aes(x = .data$pos, xend = .data$pos,
+                                       y = .data$ci_lower, yend = .data$ci_upper),
                           colour = .ink$secondary, linewidth = 0.8, alpha = 0.45, lineend = "round")
   track_plot <- track_plot + if (is.null(ld_class)) {
     shown$x <- shown$pos
@@ -542,14 +567,15 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     list(ggplot2::geom_point(data = shown[order(colour_spec$stack), ],
                              ggplot2::aes(x = .data$pos, y = .data$y, fill = .data$class),
                              shape = 21, colour = "white", stroke = 0.3 * point_scale,
-                             size = ifelse(shown$lead[order(colour_spec$stack)], 3.2, 2) * point_scale),
+                             size = ifelse(shown$lead[order(colour_spec$stack)], 3.2, 2) *
+                               point_scale),
          colour_spec$fill(legend = FALSE))
   } else {
     c(.ld_points(region_variants[is_shown, ], ld_class[is_shown], region_variants$y[is_shown],
                  point_scale),
       .region_scales(ld_class, region_variants, legend = FALSE))
   }
-  track_plot +
+  track_plot <- track_plot +
     ggplot2::scale_y_continuous(
       transform = effect_axis_spec$trans, limits = c(0, y_top), oob = scales::oob_squish,
       breaks = breaks,
@@ -559,6 +585,7 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     ggplot2::labs(y = .effect_title(signed = FALSE, log_or, allele)) +
     theme_maffect(base_size = base_size) +
     ggplot2::theme(panel.grid.major.y = ggplot2::element_blank())
+  return(track_plot)
 }
 
 # The gene track, and its height relative to the association panel.
@@ -574,16 +601,19 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   at_lead <- shown$start <= lead_pos & shown$end >= lead_pos
   ink <- ifelse(at_lead, .ink$primary, .ink$secondary)
   gene_plot <- ggplot2::ggplot() +
-    ggplot2::geom_segment(data = shown, ggplot2::aes(x = .data$arrow_start, xend = .data$arrow_end, y = -.data$row,
-                                                     yend = -.data$row),
+    ggplot2::geom_segment(data = shown,
+                          ggplot2::aes(x = .data$arrow_start, xend = .data$arrow_end,
+                                       y = -.data$row, yend = -.data$row),
                           colour = ink, linewidth = 0.6,
-                          arrow = ggplot2::arrow(length = ggplot2::unit(0.05, "inches"), type = "closed")) +
+                          arrow = ggplot2::arrow(length = ggplot2::unit(0.05, "inches"),
+                                                 type = "closed")) +
     # In a figure narrower than the 7 in the spacing was estimated for, a name
     # that would overlap one drawn before it is left out (names are drawn
     # nearest the lead first, so the lead's gene always keeps its name).
     ggplot2::geom_text(data = shown, ggplot2::aes(x = .data$label_x, y = -.data$row - 0.42,
                                                   label = .data$gene, hjust = .data$hjust),
-                       colour = ink, fontface = "italic", check_overlap = TRUE, family = .font_family(),
+                       colour = ink, fontface = "italic", check_overlap = TRUE,
+                       family = .font_family(),
                        size = base_size * .text_size$note / ggplot2::.pt)
   if (!nrow(genes)) {
     gene_plot <- gene_plot +
@@ -606,5 +636,5 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     theme_maffect(base_size = base_size) +
     ggplot2::theme(axis.text.y = ggplot2::element_blank(),
                    panel.grid.major.y = ggplot2::element_blank())
-  list(plot = gene_plot, height = 0.05 + 0.07 * n_rows)
+  return(list(plot = gene_plot, height = 0.05 + 0.07 * n_rows))
 }

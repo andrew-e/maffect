@@ -5,7 +5,6 @@
 # esm/layouts/index.js, master branch, read 2026-10-28).
 # Usage (from the package root): Rscript validation/cvd_check.R
 
-suppressPackageStartupMessages(library(colorspace))
 rgb2hex <- function(m) rgb(m[1], m[2], m[3], maxColorValue = 255)
 lz <- c(rgb2hex(c(70, 54, 153)), rgb2hex(c(38, 188, 225)), rgb2hex(c(110, 254, 104)),
         rgb2hex(c(248, 195, 42)), rgb2hex(c(219, 61, 17)))
@@ -15,7 +14,8 @@ ours <- c("#c1a8f0", "#9974d4", "#7044ac", "#471d77", "#1e043a")
 names(ours) <- c("<0.2", "0.2-0.4", "0.4-0.6", "0.6-0.8", ">=0.8")
 maf <- c("#2a78d6", "#1baf7a", "#eb6834", "#8f2a5e")
 names(maf) <- c(">=5%", "1-5%", "0.1-1%", "<0.1%")
-sim <- list(normal = identity, protan = protan, deutan = deutan, tritan = tritan)
+sim <- list(normal = identity, protan = colorspace::protan, deutan = colorspace::deutan,
+            tritan = colorspace::tritan)
 oklab <- function(hex) farver::convert_colour(t(col2rgb(hex)), "rgb", "oklab")
 delta_e <- function(hex) {
   o <- oklab(hex)

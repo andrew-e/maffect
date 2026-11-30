@@ -108,7 +108,10 @@ simulate_gwas <- function(n_variants = 1e6, n = 150000,
                               stats::runif(n_variants, 0.05, 0.5))))
   z_score <- stats::rnorm(n_variants, sd = sqrt(inflation))
 
-  add_signal <- function(causal_index, causal_z, ld_scale) {
+  # add_signal() updates maf, z_score and ld_rows in `simulation`, the
+  # environment of this call, which is passed in so those writes are explicit.
+  simulation <- environment()
+  add_signal <- function(simulation, causal_index, causal_z, ld_scale) {
     same_chr <- which(chr == chr[causal_index])
     neighbours <- same_chr[abs(pos[same_chr] - pos[causal_index]) <= 1e6]
     neighbours <- neighbours[neighbours != causal_index]
@@ -117,8 +120,8 @@ simulate_gwas <- function(n_variants = 1e6, n = 150000,
     block <- distance < 1.5 * ld_scale & maf[neighbours] >= 0.05 &
       stats::runif(length(neighbours)) < 0.6
     if (maf[causal_index] >= 0.05) {
-      maf[neighbours[block]] <<- pmin(0.5,
-                                      maf[causal_index] * exp(stats::rnorm(sum(block), 0, 0.08)))
+      simulation$maf[neighbours[block]] <-
+        pmin(0.5, maf[causal_index] * exp(stats::rnorm(sum(block), 0, 0.08)))
     }
     lower_freq <- pmin(maf[neighbours], maf[causal_index])
     upper_freq <- pmax(maf[neighbours], maf[causal_index])
@@ -127,12 +130,13 @@ simulate_gwas <- function(n_variants = 1e6, n = 150000,
     correlation[block] <- stats::runif(sum(block), 0.6, 1)
     correlation <- correlation * max_correlation *
       ifelse(stats::runif(length(neighbours)) < 0.15, -1, 1)
-    z_score[neighbours] <<- z_score[neighbours] * sqrt(1 - correlation^2) + correlation * causal_z
-    z_score[causal_index] <<- causal_z + stats::rnorm(1, 0, 0.3)
+    simulation$z_score[neighbours] <-
+      z_score[neighbours] * sqrt(1 - correlation^2) + correlation * causal_z
+    simulation$z_score[causal_index] <- causal_z + stats::rnorm(1, 0, 0.3)
     # The LD this signal was built with, as LDproxy would report it (r2 > 0.01).
     reported <- correlation^2 > 0.01
-    ld_rows[[length(ld_rows) + 1L]] <<- list(a = causal_index, b = neighbours[reported],
-                                             r2 = correlation[reported]^2)
+    simulation$ld_rows[[length(ld_rows) + 1L]] <- list(a = causal_index, b = neighbours[reported],
+                                                       r2 = correlation[reported]^2)
     return(invisible(NULL))
   }
   ld_rows <- list()
@@ -149,7 +153,7 @@ simulate_gwas <- function(n_variants = 1e6, n = 150000,
     target_pos <- gene_row$start + stats::runif(1) * (gene_row$end - gene_row$start)
     causal_index <- same_chr[which.min(abs(pos[same_chr] - target_pos))]
     maf[causal_index] <- loci$maf[locus]
-    add_signal(causal_index, loci$z[locus], stats::runif(1, 20e3, 100e3))
+    add_signal(simulation, causal_index, loci$z[locus], stats::runif(1, 20e3, 100e3))
     causal$chr[locus] <- gene_row$chr
     causal$pos[locus] <- pos[causal_index]
   }
@@ -159,7 +163,7 @@ simulate_gwas <- function(n_variants = 1e6, n = 150000,
   for (signal in seq_len(n_background)) {
     causal_index <- sample.int(n_variants, 1)
     maf[causal_index] <- stats::runif(1, 0.05, 0.5)
-    add_signal(causal_index, sample(c(-1, 1), 1) * stats::runif(1, 3.2, 5.0),
+    add_signal(simulation, causal_index, sample(c(-1, 1), 1) * stats::runif(1, 3.2, 5.0),
                stats::runif(1, 15e3, 60e3))
   }
   for (artefact in 1:2) {

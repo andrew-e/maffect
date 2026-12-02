@@ -11,21 +11,21 @@ artifact_gwas <- function() {
   p2 <- f
   p1 <- or * p2 / (1 - p2 + or * p2)
   n <- 20
-  data.frame(
+  return(data.frame(
     CHR = c(as.character(1:5), rep("6", n)),
     BP = c(seq_along(f) * 1e6 + 5e5, seq_len(n) * 1e6),
     P = c(signif(2 * stats::pnorm(-abs(beta / se)), 4), rep(0.5, n)),
     BETA = c(beta, rep(0, n)), SE = c(se, rep(0.1, n)),
     EAF = c(f, rep(0.25, n)),
     af_case = c(p1, rep(0.25, n)), af_ctrl = c(p2, rep(0.25, n))
-  )
+  ))
 }
 
 n_ring <- function(p) {
-  sum(vapply(p$layers, function(l) {
-    inherits(l$geom, "GeomPoint") && identical(l$aes_params$shape, 1) &&
-      identical(l$aes_params$colour, .ink$primary)
-  }, logical(1)))
+  return(sum(vapply(p$layers, function(l) {
+    return(inherits(l$geom, "GeomPoint") && identical(l$aes_params$shape, 1) &&
+             identical(l$aes_params$colour, .ink$primary))
+  }, logical(1))))
 }
 
 test_that("each lead is compared with its own case/control frequencies", {
@@ -71,7 +71,8 @@ test_that("frequencies of 0, 1 or missing cannot be judged", {
 })
 
 test_that("frequencies are folded to the same orientation as beta", {
-  f <- 0.3; r <- 2
+  f <- 0.3
+  r <- 2
   p2m <- f
   p1m <- r * p2m / (1 - p2m + r * p2m)
   # reported against the major allele: beta is flipped to the minor allele

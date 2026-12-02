@@ -7,20 +7,20 @@ point_layer <- function(plot, which = c("solid", "hollow", "cloud")) {
   which <- match.arg(which)
   i <- which(vapply(plot$layers, function(l) {
     if (!inherits(l$geom, "GeomPoint")) return(FALSE)
-    switch(which,
-           solid = identical(l$aes_params$colour, "white"),
-           hollow = identical(l$aes_params$fill, "white"),
-           cloud = is.null(l$aes_params$fill) && !identical(l$aes_params$colour, "white"))
+    return(switch(which,
+                  solid = identical(l$aes_params$colour, "white"),
+                  hollow = identical(l$aes_params$fill, "white"),
+                  cloud = is.null(l$aes_params$fill) && !identical(l$aes_params$colour, "white")))
   }, logical(1)))
-  ggplot2::layer_data(plot, i)
+  return(ggplot2::layer_data(plot, i))
 }
 x_inverse <- function(p, x) {
-  ggplot2::ggplot_build(p)$layout$panel_scales_x[[1]]$get_transformation()$inverse(x)
+  return(ggplot2::ggplot_build(p)$layout$panel_scales_x[[1]]$get_transformation()$inverse(x))
 }
 repel_labels <- function(p) {
   i <- which(vapply(p$layers, function(l) inherits(l$geom, "GeomTextRepel"), logical(1)))
   lab <- ggplot2::layer_data(p, i)$label
-  lab[lab != ""]
+  return(lab[lab != ""])
 }
 
 test_that("the volcano plot builds and renders on the default pdf() device", {
@@ -29,7 +29,10 @@ test_that("the volcano plot builds and renders on the default pdf() device", {
   expect_silent(ggplot2::ggplot_build(p))
   f <- tempfile(fileext = ".pdf")
   grDevices::pdf(f)
-  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  on.exit({
+    grDevices::dev.off()
+    unlink(f)
+  }, add = TRUE)
   expect_no_error(print(p))
   expect_no_error(print(volcano_plot(gw, suggestive = 1e-5)))
 })
@@ -81,7 +84,10 @@ test_that("odds ratios are drawn on the log scale and labelled as odds ratios", 
 })
 
 test_that("the effect axis breaks only for outlying estimates", {
-  scale_name <- function(p) ggplot2::ggplot_build(p)$layout$panel_scales_x[[1]]$get_transformation()$name
+  scale_name <- function(p) {
+    built <- ggplot2::ggplot_build(p)
+    return(built$layout$panel_scales_x[[1]]$get_transformation()$name)
+  }
   out <- gw
   out$BETA[which(out$P > 0.5)[1]] <- 50
   expect_equal(scale_name(volcano_plot(out, labels = NULL)), "broken_log")

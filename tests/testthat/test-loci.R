@@ -1,9 +1,9 @@
 toy <- function() {
-  data.frame(
+  return(data.frame(
     CHR = c(1, 1, 1, 1, 2, 2),
     BP = c(1e6, 1.2e6, 1.9e6, 5e6, 3e6, 3.1e6),
     P = c(1e-10, 1e-9, 1e-12, 1e-3, 1e-20, 1e-9)
-  )
+  ))
 }
 
 test_that("distance clumping finds the expected loci", {

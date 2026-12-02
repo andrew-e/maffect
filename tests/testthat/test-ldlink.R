@@ -1,13 +1,13 @@
-fixture <- function(f) readLines(test_path("fixtures", f))
+fixture <- function(f) readLines(testthat::test_path("fixtures", f))
 url <- "https://ldlink.nih.gov/LDlinkRest/ldproxy?var=rs1&pop=EUR&token=SECRET123"
 
 # What base R's url() reports for an HTTP error: a warning with the status and
 # an error, both quoting the URL, token included.
 http_failure <- function(status) {
-  function(u) {
+  return(function(u) {
     warning("cannot open URL '", u, "': HTTP status was '", status, "'")
     stop("cannot open the connection to '", u, "'")
-  }
+  })
 }
 
 test_that("an LDproxy response is parsed into standard columns", {
@@ -42,7 +42,7 @@ test_that("a busy or failing service is retried with backoff, and the token neve
   fail <- http_failure("429 Too Many Requests")
   local_mocked_bindings(.read_url = function(u) {
     calls <<- calls + 1
-    if (calls < 3) fail(u) else fixture("ldproxy_rs11591147_20kb.txt")
+    return(if (calls < 3) fail(u) else fixture("ldproxy_rs11591147_20kb.txt"))
   })
   msgs <- testthat::capture_messages(out <- .ldlink_get(url, wait = 0))
   expect_equal(calls, 3)
@@ -55,8 +55,8 @@ test_that("a busy or failing service is retried with backoff, and the token neve
   calls <- 0
   local_mocked_bindings(.read_url = function(u) {
     calls <<- calls + 1
-    if (calls == 1) '{"error": "Concurrent API requests restricted for this token"}' else
-      fixture("ldproxy_rs11591147_20kb.txt")
+    if (calls == 1) return('{"error": "Concurrent API requests restricted for this token"}') else
+      return(fixture("ldproxy_rs11591147_20kb.txt"))
   })
   expect_message(.ldlink_get(url, wait = 0), "Concurrent")
   expect_equal(calls, 2)
@@ -67,7 +67,7 @@ test_that("other failures stop at once, and retries give up", {
   fail <- http_failure("404 Not Found")
   local_mocked_bindings(.read_url = function(u) {
     calls <<- calls + 1
-    fail(u)
+    return(fail(u))
   })
   err <- expect_error(.ldlink_get(url, wait = 0), "404 Not Found")
   expect_equal(calls, 1)
@@ -77,7 +77,7 @@ test_that("other failures stop at once, and retries give up", {
   fail <- http_failure("503 Service Unavailable")
   local_mocked_bindings(.read_url = function(u) {
     calls <<- calls + 1
-    fail(u)
+    return(fail(u))
   })
   err <- expect_error(suppressMessages(.ldlink_get(url, tries = 3, wait = 0)),
                       "did not answer after 3 tries")
@@ -93,7 +93,7 @@ test_that("ld_proxy() asks LDlink once per variant, population and build", {
   urls <- character(0)
   local_mocked_bindings(.ldlink_get = function(u, ...) {
     urls <<- c(urls, u)
-    fixture("ldproxy_rs11591147_20kb.txt")
+    return(fixture("ldproxy_rs11591147_20kb.txt"))
   })
   a <- ld_proxy("rs11591147", window = 2e4, token = "SECRET123")
   b <- ld_proxy("rs11591147", window = 1e4, token = "SECRET123")   # from the cache
@@ -117,8 +117,11 @@ test_that("GRCh38 falls back to the original release when the high-coverage one 
   urls <- character(0)
   local_mocked_bindings(.ldlink_get = function(u, ...) {
     urls <<- c(urls, u)
-    if (grepl("high_coverage", u)) '{"error": "Variant is monoallelic in the chosen population(s)."}'
-    else fixture("ldproxy_rs11591147_20kb.txt")
+    if (grepl("high_coverage", u)) {
+      return('{"error": "Variant is monoallelic in the chosen population(s)."}')
+    } else {
+      return(fixture("ldproxy_rs11591147_20kb.txt"))
+    }
   })
   expect_message(ld <- ld_proxy("rs11591147", window = 2e4, token = "x"), "original 1000 Genomes")
   expect_length(urls, 2)

@@ -53,12 +53,12 @@ maf_colours <- function(n = 4, palette = c("contrast", "ordinal")) {
                   `4` = c("#86b6ef", "#3987e5", "#1c5cab", "#0d366b"),
                   stop("`maf_colours()` provides 1 to 4 colours.", call. = FALSE)))
   }
-  switch(as.character(n),
-         `1` = "#2a78d6",
-         `2` = c("#2a78d6", "#eb6834"),
-         `3` = c("#2a78d6", "#1baf7a", "#eb6834"),
-         `4` = c("#2a78d6", "#1baf7a", "#eb6834", "#8f2a5e"),
-         stop("`maf_colours()` provides 1 to 4 colours.", call. = FALSE))
+  return(switch(as.character(n),
+                `1` = "#2a78d6",
+                `2` = c("#2a78d6", "#eb6834"),
+                `3` = c("#2a78d6", "#1baf7a", "#eb6834"),
+                `4` = c("#2a78d6", "#1baf7a", "#eb6834", "#8f2a5e"),
+                stop("`maf_colours()` provides 1 to 4 colours.", call. = FALSE)))
 }
 
 # Text sizes as fractions of `base_size`, used by every plot. Nothing is set
@@ -94,9 +94,9 @@ maf_colours <- function(n = 4, palette = c("contrast", "ordinal")) {
 #' @return A ggplot2 theme.
 #' @export
 theme_maffect <- function(base_size = 10,
-                             base_family = getOption("maffect.family", "maffect-sans")) {
+                          base_family = getOption("maffect.family", "maffect-sans")) {
   scaled_size <- function(element) base_size * .text_size[[element]]
-  ggplot2::theme_minimal(base_size = base_size, base_family = base_family) +
+  theme <- ggplot2::theme_minimal(base_size = base_size, base_family = base_family) +
     ggplot2::theme(
       panel.grid.major.x = ggplot2::element_blank(),
       panel.grid.minor = ggplot2::element_blank(),
@@ -120,7 +120,8 @@ theme_maffect <- function(base_size = 10,
       legend.spacing.x = ggplot2::unit(base_size * 1.8, "pt"),   # between legends
       legend.margin = ggplot2::margin(0, 0, 0, 0),
       legend.box.spacing = ggplot2::unit(base_size * 0.4, "pt"),
-      plot.title = ggplot2::element_text(colour = .ink$primary, size = scaled_size("title"), hjust = 0.5,
+      plot.title = ggplot2::element_text(colour = .ink$primary, size = scaled_size("title"),
+                                         hjust = 0.5,
                                          margin = ggplot2::margin(b = base_size * 0.5)),
       plot.subtitle = ggplot2::element_text(colour = .ink$secondary, size = scaled_size("subtitle"),
                                             hjust = 0.5,
@@ -130,6 +131,7 @@ theme_maffect <- function(base_size = 10,
       plot.background = ggplot2::element_rect(fill = "white", colour = NA),
       plot.margin = ggplot2::margin(6, 10, 4, 6)
     )
+  return(theme)
 }
 
 #' Colour ramps for a continuous minor allele frequency scale
@@ -146,15 +148,19 @@ theme_maffect <- function(base_size = 10,
 #' maf_ramp()
 maf_ramp <- function(palette = c("viridis", "mako", "blue")) {
   palette <- match.arg(palette)
-  switch(palette,
-         viridis = c("#7AD151", "#35B779", "#1F988B", "#2A788E", "#39568C", "#472F7D", "#440154"),
-         mako = c("#42B9AD", "#359CAA", "#347FA4", "#38639D", "#404589", "#3B2E5D", "#2A1B32"),
-         blue = c("#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"))
+  return(switch(palette,
+                viridis = c("#7AD151", "#35B779", "#1F988B", "#2A788E", "#39568C", "#472F7D",
+                            "#440154"),
+                mako = c("#42B9AD", "#359CAA", "#347FA4", "#38639D", "#404589", "#3B2E5D",
+                         "#2A1B32"),
+                blue = c("#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b")))
 }
 
 # Legend titles above their keys, for the compact (often square) plots, where
 # a title beside the keys would push the legend off the edge at journal size.
 .legend_on_top <- function(base_size) {
-  ggplot2::theme(legend.title.position = "top",
-                 legend.title = ggplot2::element_text(margin = ggplot2::margin(b = base_size * 0.2)))
+  return(ggplot2::theme(
+    legend.title.position = "top",
+    legend.title = ggplot2::element_text(margin = ggplot2::margin(b = base_size * 0.2))
+  ))
 }

@@ -10,7 +10,7 @@ test_that("y compression is linear below the break and monotone above", {
 test_that("the compressed zone gets a fixed share per decade, within limits", {
   share <- function(max_logp) {
     comp <- .logp_compressor(max_logp, sig_logp = 7.3)
-    1 - comp$at / comp$f(max_logp)
+    return(1 - comp$at / comp$f(max_logp))
   }
   expect_equal(share(200), 0.15)                  # one decade above 20
   expect_equal(share(41), 0.12)                   # floor (just past the 2x margin)
@@ -34,7 +34,8 @@ test_that("the compressed zone always has a label above the break", {
   expect_equal(comp$at, 20)
   expect_equal(max(.logp_breaks(comp, 50)$labels), 50)
   # A tail long enough for 1-2-5 values gets those, as before.
-  expect_equal(.logp_breaks(.logp_compressor(300, sig_logp = 7.3), 300)$labels[-(1:5)], c(50, 100, 200))
+  expect_equal(.logp_breaks(.logp_compressor(300, sig_logp = 7.3), 300)$labels[-(1:5)],
+               c(50, 100, 200))
 })
 
 test_that("a tail just above the break is never stretched", {

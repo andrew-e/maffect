@@ -3,21 +3,22 @@ sim_ld <- attr(gw, "ld")
 causal <- attr(gw, "causal")
 at <- function(g) {
   x <- causal[causal$gene == g, ]
-  paste0(x$chr, ":", x$pos)
+  return(paste0(x$chr, ":", x$pos))
 }
 x_range <- function(p) ggplot2::ggplot_build(p[[1]])$layout$panel_params[[1]]$x.range
 # The point layers of a panel (points, or ggstar shapes for frequency
 # classes), by their fixed parameters.
 is_point <- function(l) inherits(l$geom, c("GeomPoint", "GeomStar"))
 lead_layer <- function(panel) {
-  i <- which(vapply(panel$layers, function(l) identical(l$aes_params$colour, .ink$primary) &&
-                      is_point(l), logical(1)))
-  ggplot2::layer_data(panel, i)
+  i <- which(vapply(panel$layers, function(l) {
+    return(identical(l$aes_params$colour, .ink$primary) && is_point(l))
+  }, logical(1)))
+  return(ggplot2::layer_data(panel, i))
 }
 point_rows <- function(panel) {
-  sum(vapply(seq_along(panel$layers), function(i) {
-    if (is_point(panel$layers[[i]])) nrow(ggplot2::layer_data(panel, i)) else 0L
-  }, 0L))
+  return(sum(vapply(seq_along(panel$layers), function(i) {
+    return(if (is_point(panel$layers[[i]])) nrow(ggplot2::layer_data(panel, i)) else 0L)
+  }, 0L)))
 }
 
 test_that("a regional plot builds and renders, with LD, effect and gene tracks", {
@@ -26,7 +27,10 @@ test_that("a regional plot builds and renders, with LD, effect and gene tracks",
   for (k in 1:3) expect_silent(ggplot2::ggplot_build(p[[k]]))
   f <- tempfile(fileext = ".pdf")
   grDevices::pdf(f, width = 8, height = 7)
-  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  on.exit({
+    grDevices::dev.off()
+    unlink(f)
+  }, add = TRUE)
   expect_no_error(print(p))
 })
 
@@ -43,7 +47,8 @@ test_that("the region is a variant, a gene or a range, or the top hit", {
   expect_equal(x_range(quiet()), top + c(-2.5e5, 2.5e5))
 
   expect_error(region_plot(gw, snp = at("HMGCR"), gene = "HMGCR"), "one of")
-  expect_error(region_plot(gw, gene = "NOTAGENE", use_ld_info = FALSE), "not in the GRCh38 gene table")
+  expect_error(region_plot(gw, gene = "NOTAGENE", use_ld_info = FALSE),
+               "not in the GRCh38 gene table")
   expect_error(region_plot(gw, snp = "rs999", use_ld_info = FALSE), "not in the data")
   expect_error(region_plot(gw, chr = 5, start = 1e6, use_ld_info = FALSE), "together")
 })
@@ -87,13 +92,15 @@ test_that("without LD the plot is a zoomed-in Manhattan plot", {
   expect_error(region_plot(gw, snp = at("HMGCR"), token = ""), "use_ld_info = FALSE")
   expect_error(region_plot(gw, snp = at("HMGCR"), ld = NULL), "use_ld_info = FALSE")
   p <- suppressMessages(region_plot(gw, snp = at("HMGCR"), token = "", use_ld_info = FALSE))
-  solid <- Filter(function(l) inherits(l$geom, "GeomPoint") &&
-                    identical(l$aes_params$colour, "white"), p[[1]]$layers)
+  solid <- Filter(function(l) {
+    return(inherits(l$geom, "GeomPoint") && identical(l$aes_params$colour, "white"))
+  }, p[[1]]$layers)
   expect_gt(length(solid), 0)
   fill <- ggplot2::ggplot_build(p[[1]])$plot$scales$get_scales("fill")
   expect_equal(fill$name, "Minor allele frequency")
-  expect_message(region_plot(gw, snp = at("HMGCR"), ld = data.frame(SNP_A = "x", SNP_B = "y",
-                                                                     R2 = 1)), "no rows for")
+  expect_message(region_plot(gw, snp = at("HMGCR"),
+                             ld = data.frame(SNP_A = "x", SNP_B = "y", R2 = 1)),
+                 "no rows for")
 })
 
 test_that("the effect track shows every variant above the suggestive line", {

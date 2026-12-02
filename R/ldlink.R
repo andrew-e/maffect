@@ -68,12 +68,12 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
     ld <- tryCatch(.parse_ldproxy(.ldlink_get(url)), ldlink_error = function(e) {
       if (reference_index == length(references)) stop(e)
       message(conditionMessage(e), " Trying the original 1000 Genomes GRCh38 release.")
-      NULL
+      return(NULL)
     })
     if (!is.null(ld)) break
   }
   assign(cache_key, list(window = window, ld = ld), envir = .ld_cache)
-  ld
+  return(ld)
 }
 
 # An error reported by LDlink itself (a bad token, an unknown variant), as
@@ -103,7 +103,7 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
   if (!chr %in% c(as.character(1:22), "X")) {
     stop("LDlink has no LD for chromosome ", chr, ".", call. = FALSE)
   }
-  paste0("chr", chr, ":", parts[4])
+  return(paste0("chr", chr, ":", parts[4]))
 }
 
 .hide_token <- function(text) gsub("token=[^&'\" ]*", "token=<hidden>", text)
@@ -119,7 +119,8 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
   for (attempt in seq_len(tries)) {
     warnings <- character(0)
     response <- withCallingHandlers(
-      tryCatch(.read_url(url), error = function(e) structure(conditionMessage(e), class = "ldlink_fail")),
+      tryCatch(.read_url(url),
+               error = function(e) structure(conditionMessage(e), class = "ldlink_fail")),
       warning = function(warning_condition) {
         warnings <<- c(warnings, conditionMessage(warning_condition))
         invokeRestart("muffleWarning")
@@ -128,15 +129,18 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
     if (!inherits(response, "ldlink_fail")) {
       error_message <- .ldlink_error(response)
       if (is.null(error_message)) return(response)
-      if (!grepl("busy|concurrent|too many|try again|timed? ?out", error_message, ignore.case = TRUE)) {
+      if (!grepl("busy|concurrent|too many|try again|timed? ?out", error_message,
+                 ignore.case = TRUE)) {
         .ldlink_stop(error_message)
       }
       problem <- error_message
     } else {
       failure_text <- .hide_token(c(warnings, unclass(response)))
-      http_status <- unlist(regmatches(failure_text, regexpr("HTTP status was '[^']*'", failure_text)))
+      http_status <- unlist(regmatches(failure_text,
+                                       regexpr("HTTP status was '[^']*'", failure_text)))
       status_code <- suppressWarnings(
-        as.integer(substr(sub("HTTP status was '", "", http_status), 1, 3)))
+        as.integer(substr(sub("HTTP status was '", "", http_status), 1, 3))
+      )
       transient <- any(status_code == 429 | status_code >= 500, na.rm = TRUE) ||
         any(grepl("Timeout was reached|timed out", failure_text, ignore.case = TRUE))
       problem <- if (length(http_status)) sub("HTTP status was ", "HTTP ", http_status[1]) else
@@ -156,7 +160,7 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
 .read_url <- function(url) {
   connection <- url(url)
   on.exit(close(connection))
-  readLines(connection, warn = FALSE, encoding = "UTF-8")
+  return(readLines(connection, warn = FALSE, encoding = "UTF-8"))
 }
 
 # LDlink reports errors as JSON ({"error": "..."}) or as text in place of the
@@ -168,7 +172,7 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
   parts <- regmatches(text, regexec("\"error\"\\s*:\\s*\"([^\"]*)\"", text))[[1]]
   if (length(parts)) return(parts[2])
   if (grepl("error", text, ignore.case = TRUE)) return(trimws(substr(text, 1, 300)))
-  NULL
+  return(NULL)
 }
 
 # An LDproxy table as a data frame with standard names.
@@ -183,15 +187,15 @@ ld_proxy <- function(snp, pop = "EUR", build = c("GRCh38", "GRCh37"), window = 5
   }
   coord <- sub("^chr", "", raw_table$Coord, ignore.case = TRUE)
   column <- function(column_name, missing_value) {
-    if (column_name %in% names(raw_table)) raw_table[[column_name]] else
-      rep(missing_value, nrow(raw_table))
+    if (column_name %in% names(raw_table)) return(raw_table[[column_name]]) else
+      return(rep(missing_value, nrow(raw_table)))
   }
-  data.frame(chr = .normalise_chr(sub(":.*$", "", coord)),
-             pos = as.numeric(sub("^.*:", "", coord)),
-             snp = as.character(column("RS_Number", NA_character_)),
-             alleles = as.character(column("Alleles", NA_character_)),
-             maf = as.numeric(column("MAF", NA_real_)),
-             distance = as.numeric(column("Distance", NA_real_)),
-             dprime = as.numeric(column("Dprime", NA_real_)),
-             r2 = as.numeric(raw_table$R2), stringsAsFactors = FALSE)
+  return(data.frame(chr = .normalise_chr(sub(":.*$", "", coord)),
+                    pos = as.numeric(sub("^.*:", "", coord)),
+                    snp = as.character(column("RS_Number", NA_character_)),
+                    alleles = as.character(column("Alleles", NA_character_)),
+                    maf = as.numeric(column("MAF", NA_real_)),
+                    distance = as.numeric(column("Distance", NA_real_)),
+                    dprime = as.numeric(column("Dprime", NA_real_)),
+                    r2 = as.numeric(raw_table$R2), stringsAsFactors = FALSE))
 }

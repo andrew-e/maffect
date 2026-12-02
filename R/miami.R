@@ -70,7 +70,7 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
   if (is.null(effects) || isFALSE(effects)) effects <- "none"
   effects <- match.arg(effects)
   label_col <- if (is.character(labels) && length(labels) == 1L &&
-                   !labels %in% c("nearest_gene", "snp")) labels
+                     !labels %in% c("nearest_gene", "snp")) labels
   sig_logp <- -log10(threshold)
   if (!is.null(suggestive) && suggestive <= threshold) {
     stop("`suggestive` must be a larger P-value than `threshold`.", call. = FALSE)
@@ -99,7 +99,9 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
     # A table of labels can name any variant, so it is matched before thinning.
     half_labels[[half]] <- if (is.data.frame(labels)) {
       .label_table(labels, sumstats[[half]], warn = FALSE)
-    } else labels
+    } else {
+      labels
+    }
     sumstats[[half]] <- sumstats[[half]][.thin_points(sumstats[[half]]$x, sumstats[[half]]$logp,
                                                       below = floor_logp), ]
   }
@@ -128,13 +130,13 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
   has_effects <- effects != "none"
   if (has_effects) {
     has_effect_columns <- vapply(sumstats, function(half_sumstats) {
-      isTRUE(attr(half_sumstats, "has_effect"))
+      return(isTRUE(attr(half_sumstats, "has_effect")))
     }, logical(1))
     effect_scales <- vapply(sumstats, function(half_sumstats) {
-      attr(half_sumstats, "effect_scale") %||% "beta"
+      return(attr(half_sumstats, "effect_scale") %||% "beta")
     }, "")
     on_track <- vapply(locus_info, function(half_loci) {
-      any(half_loci$strong_locus | (track_suggestive & !is.null(suggestive_logp)))
+      return(any(half_loci$strong_locus | (track_suggestive & !is.null(suggestive_logp))))
     }, logical(1))
     if (!all(has_effect_columns)) {
       message("No effect size and standard error columns found in ",
@@ -177,8 +179,8 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
   }
 
   track_data <- lapply(1:2, function(half) {
-    .track_setup(sumstats[[half]], locus_info[[half]]$cl, sig_logp, floor_logp, window,
-                 allelic_series && has_maf, track_suggestive, track_variants)
+    return(.track_setup(sumstats[[half]], locus_info[[half]]$cl, sig_logp, floor_logp, window,
+                        allelic_series && has_maf, track_suggestive, track_variants))
   })
   track_leads <- rbind(cbind(track_data[[1]]$eff, side = rep(1, nrow(track_data[[1]]$eff))),
                        cbind(track_data[[2]]$eff, side = rep(-1, nrow(track_data[[2]]$eff))))
@@ -201,10 +203,11 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
     ggplot2::scale_x_continuous(limits = c(0, 1), expand = ggplot2::expansion(0)) +
     ggplot2::theme_void() + ggplot2::theme(plot.margin = ggplot2::margin(4, 10, 4, 6))
   half_height <- (1 - track_height) / 2
-  patchwork::wrap_plots(upper, lower, rule, track, ncol = 1,
-                        heights = c(half_height, half_height, 0.01, track_height),
-                        guides = "collect", axis_titles = "collect_y") +
+  miami <- patchwork::wrap_plots(upper, lower, rule, track, ncol = 1,
+                                 heights = c(half_height, half_height, 0.01, track_height),
+                                 guides = "collect", axis_titles = "collect_y") +
     patchwork::plot_annotation(theme = theme_maffect(base_size = base_size))
+  return(miami)
 }
 
 # Each half of a Miami panel is named in the margin, top left for the upper
@@ -216,7 +219,7 @@ miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh
   style <- ggplot2::element_text(colour = .ink$primary, face = "bold", hjust = 0,
                                  size = base_size * .text_size$legend,
                                  margin = ggplot2::margin(2, 0, 2, 0))
-  list(ggplot2::labs(title = upper, caption = lower),
-       ggplot2::theme(plot.title = style, plot.caption = style, axis.title.x.top = style,
-                      plot.title.position = "panel", plot.caption.position = "panel"))
+  return(list(ggplot2::labs(title = upper, caption = lower),
+              ggplot2::theme(plot.title = style, plot.caption = style, axis.title.x.top = style,
+                             plot.title.position = "panel", plot.caption.position = "panel")))
 }

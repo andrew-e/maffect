@@ -12,13 +12,13 @@
   chr_max <- vapply(by_chr, max, 0, USE.NAMES = FALSE)
   gap_width <- gap * sum(chr_max)
   offset <- c(0, cumsum(chr_max + gap_width))[seq_along(chrs)]
-  data.frame(chr = chrs, offset = offset, start = offset - gap_width / 2,
-             end = offset + chr_max + gap_width / 2, mid = offset + (chr_min + chr_max) / 2,
-             index = seq_along(chrs), stringsAsFactors = FALSE)
+  return(data.frame(chr = chrs, offset = offset, start = offset - gap_width / 2,
+                    end = offset + chr_max + gap_width / 2, mid = offset + (chr_min + chr_max) / 2,
+                    index = seq_along(chrs), stringsAsFactors = FALSE))
 }
 
 .genome_x <- function(chr, pos, layout) {
-  pos + layout$offset[match(chr, layout$chr)]
+  return(pos + layout$offset[match(chr, layout$chr)])
 }
 
 # Drop points that would be drawn on top of an identical-looking point. Only
@@ -32,7 +32,7 @@
   y_cell <- floor(logp * ny_per_unit)
   cell_key <- x_cell * 1e6 + y_cell
   if (!is.null(group)) cell_key <- cell_key * 100 + as.integer(group)
-  !(is_low & duplicated(cell_key))
+  return(!(is_low & duplicated(cell_key)))
 }
 
 # Compress the y axis above `break_at` (in -log10 P). Below `break_at` the axis is
@@ -63,22 +63,24 @@
                        (max_logp - break_at) / max_logp)
   axis_top <- break_at / (1 - tail_fraction)
   height_per_decade <- (axis_top - break_at) / log10(max_logp / break_at)
-  list(f = function(logp) {
-         ifelse(logp <= break_at, logp,
-                break_at + height_per_decade * log10(pmax(logp, break_at) / break_at))
-       },
-       at = break_at)
+  return(list(
+    f = function(logp) {
+      return(ifelse(logp <= break_at, logp,
+                    break_at + height_per_decade * log10(pmax(logp, break_at) / break_at)))
+    },
+    at = break_at
+  ))
 }
 
 # By default the break sits at about 2.5 times the significance line (20 for
 # P = 5e-8), keeping the threshold region large.
 .auto_compress_at <- function(sig_logp) {
-  .round_up_to_step(max(15, 2.5 * sig_logp))
+  return(.round_up_to_step(max(15, 2.5 * sig_logp)))
 }
 
 .round_up_to_step <- function(value) {
   step <- if (value <= 20) 5 else if (value <= 100) 10 else if (value <= 500) 50 else 100
-  ceiling(value / step) * step
+  return(ceiling(value / step) * step)
 }
 
 .logp_breaks <- function(logp_compression, max_logp) {
@@ -111,15 +113,15 @@
     if (length(fine_values)) upper_breaks <- max(fine_values)
   }
   breaks <- c(linear_breaks, upper_breaks)
-  list(at = logp_compression$f(breaks), labels = breaks)
+  return(list(at = logp_compression$f(breaks), labels = breaks))
 }
 
 .signed_sqrt <- function() {
-  scales::new_transform(
+  return(scales::new_transform(
     "signed_sqrt",
     transform = function(value) sign(value) * sqrt(abs(value)),
     inverse = function(value) sign(value) * value^2
-  )
+  ))
 }
 
 # Symmetric breaks for an effect axis. On the square-root scale: the largest
@@ -129,7 +131,7 @@
   scale <- match.arg(scale)
   max_abs <- max(abs(limits))
   inside <- function(breaks) {
-    sort(unique(breaks[breaks >= -max_abs - 1e-12 & breaks <= max_abs + 1e-12]))
+    return(sort(unique(breaks[breaks >= -max_abs - 1e-12 & breaks <= max_abs + 1e-12])))
   }
   if (scale == "linear" && !log_or) {
     return(inside(scales::breaks_extended(n = 5)(c(-max_abs, max_abs))))
@@ -145,7 +147,7 @@
   mid <- mid_candidates[which.min(abs(log(mid_candidates /
                                             (top / if (scale == "sqrt") 4 else 2))))]
   if (mid >= top) mid <- NULL
-  inside(c(-top, -mid, 0, mid, top))
+  return(inside(c(-top, -mid, 0, mid, top)))
 }
 
 # Tick labels for the effect axis, as plain ASCII text ("-0.1"). They are drawn
@@ -155,12 +157,12 @@
   values <- if (log_or) exp(breaks) else breaks
   labels <- trimws(formatC(values, format = "fg", digits = 2))
   labels[abs(breaks) < 1e-12] <- if (log_or) "1" else "0"
-  labels
+  return(labels)
 }
 
 .as_plotmath <- function(labels) {
   labels[is.na(labels)] <- "''"
-  parse(text = labels)
+  return(parse(text = labels))
 }
 
 # The effect axis. "auto": linear, so effects are drawn in proportion, unless
@@ -180,31 +182,34 @@
   decades <- log10(top / break_at)
   tail_fraction <- min(0.45, max(0.25, 0.35 * decades), (top - break_at) / top)
   height_per_decade <- (break_at / (1 - tail_fraction) - break_at) / decades
-  list(trans = .broken_log_transform(break_at, height_per_decade), at = break_at,
-       scale = "broken")
+  return(list(trans = .broken_log_transform(break_at, height_per_decade), at = break_at,
+              scale = "broken"))
 }
 
 .round_up_to_nice <- function(value) {
   nice <- c(1, 2, 3, 5) * rep(10^(-5:4), each = 4)
-  min(nice[nice >= value])
+  return(min(nice[nice >= value]))
 }
 
 # Linear up to `break_at` (in absolute value), log10 above it; symmetric about zero.
 .broken_log_transform <- function(break_at, height_per_decade) {
-  scales::new_transform(
+  return(scales::new_transform(
     "broken_log",
     transform = function(effect) {
       abs_effect <- abs(effect)
-      sign(effect) * ifelse(abs_effect <= break_at, abs_effect,
-                            break_at + height_per_decade *
-                              log10(pmax(abs_effect, break_at) / break_at))
+      axis_position <- sign(effect) * ifelse(abs_effect <= break_at, abs_effect,
+                                             break_at + height_per_decade *
+                                               log10(pmax(abs_effect, break_at) / break_at))
+      return(axis_position)
     },
     inverse = function(axis_value) {
       abs_axis_value <- abs(axis_value)
-      sign(axis_value) * ifelse(abs_axis_value <= break_at, abs_axis_value,
-                                break_at * 10^((abs_axis_value - break_at) / height_per_decade))
+      effect_value <- sign(axis_value) *
+        ifelse(abs_axis_value <= break_at, abs_axis_value,
+               break_at * 10^((abs_axis_value - break_at) / height_per_decade))
+      return(effect_value)
     }
-  )
+  ))
 }
 
 # Ticks for the effect axis.
@@ -258,5 +263,5 @@
   }
   breaks <- c(0, linear_breaks, upper_breaks)
   if (signed) breaks <- c(-rev(breaks[breaks > 0]), breaks)
-  breaks
+  return(breaks)
 }

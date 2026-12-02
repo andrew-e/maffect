@@ -52,7 +52,7 @@
   column_names <- names(data)
   if (!is.null(user_column)) {
     if (!is.character(user_column) || length(user_column) != 1L ||
-        !user_column %in% column_names) {
+          !user_column %in% column_names) {
       stop(sprintf("Column '%s' (given for `%s`) is not in the data.",
                    paste(user_column, collapse = ", "), field), call. = FALSE)
     }
@@ -63,7 +63,7 @@
     matching <- which(lower_names == alias)
     if (length(matching)) return(column_names[matching[1L]])
   }
-  NULL
+  return(NULL)
 }
 
 .normalise_chr <- function(chromosomes) {
@@ -74,18 +74,18 @@
   chr_names[chr_names == "24"] <- "Y"
   chr_names[chr_names == "25"] <- "XY"
   chr_names[chr_names %in% c("26", "M")] <- "MT"
-  chr_names[as.integer(chr_factor)]
+  return(chr_names[as.integer(chr_factor)])
 }
 
 .chr_pos_id <- function(chr, pos) {
-  paste(chr, format(pos, scientific = FALSE, trim = TRUE), sep = ":")
+  return(paste(chr, format(pos, scientific = FALSE, trim = TRUE), sep = ":"))
 }
 
 # Variant IDs for rows `rows` of standardised data: the data's own IDs, or,
 # when there was no ID column, "chr:pos" built for these rows only.
 .variant_id <- function(sumstats, rows = seq_len(nrow(sumstats))) {
   if ("snp" %in% names(attr(sumstats, "columns"))) return(sumstats$snp[rows])
-  .chr_pos_id(sumstats$chr[rows], sumstats$pos[rows])
+  return(.chr_pos_id(sumstats$chr[rows], sumstats$pos[rows]))
 }
 
 # The row of standardised data `sumstats` for each row of a table naming
@@ -116,13 +116,13 @@
     }
     matched_rows[unmatched] <- position_matches
   }
-  matched_rows
+  return(matched_rows)
 }
 
 # -log10(P) from a z statistic, computed on the log scale so that it never
 # underflows (a z of 40 is P ~ 1e-350, below the smallest double).
 .logp_from_z <- function(z_score) {
-  -(stats::pnorm(-abs(z_score), log.p = TRUE) + log(2)) / log(10)
+  return(-(stats::pnorm(-abs(z_score), log.p = TRUE) + log(2)) / log(10))
 }
 
 # -log10(P) from P-values written as text in scientific notation, exact even
@@ -134,7 +134,7 @@
   mantissa <- as.numeric(sub("[eE].*$", "", p_text[parseable]))
   exponent <- as.numeric(sub("^.*[eE]", "", p_text[parseable]))
   out[parseable] <- ifelse(mantissa > 0, -(log10(mantissa) + exponent), NA_real_)
-  out
+  return(out)
 }
 
 #' Standardise GWAS summary statistics
@@ -188,9 +188,9 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
                                  eaf = NULL, ea = NULL, oa = NULL,
                                  effect_allele = c("minor", "as_is"),
                                  keep = NULL, ccafs = FALSE, quiet = TRUE) {
-  .standardise(data, chr = chr, pos = pos, p = p, beta = beta, se = se, snp = snp,
-               log10p = log10p, or = or, maf = maf, eaf = eaf, ea = ea, oa = oa,
-               effect_allele = effect_allele, keep = keep, ccafs = ccafs, quiet = quiet)
+  return(.standardise(data, chr = chr, pos = pos, p = p, beta = beta, se = se, snp = snp,
+                      log10p = log10p, or = or, maf = maf, eaf = eaf, ea = ea, oa = oa,
+                      effect_allele = effect_allele, keep = keep, ccafs = ccafs, quiet = quiet))
 }
 
 # The work of standardise_sumstats(). With `ids = FALSE`, variants are not
@@ -231,7 +231,7 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
   if (alleles || !is.null(ea) || !is.null(oa)) {
     is_saige <- "af_allele2" %in% tolower(names(data))
     find_allele <- function(field, user_column) {
-      if (is.null(user_column) && is_saige) NULL else .find_column(data, field, user_column)
+      return(if (is.null(user_column) && is_saige) NULL else .find_column(data, field, user_column))
     }
     columns$ea <- find_allele("ea", ea)
     columns$oa <- find_allele("oa", oa)
@@ -258,13 +258,15 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
   if (length(test_column) == 1L) {
     tests <- unique(data[[test_column]])
     if (length(tests) > 1L && "ADD" %in% tests) {
-      if (!quiet) message("Keeping the additive (TEST == \"ADD\") rows of ", length(tests), " tests.")
+      if (!quiet) {
+        message("Keeping the additive (TEST == \"ADD\") rows of ", length(tests), " tests.")
+      }
       data <- data[data[[test_column]] %in% "ADD", , drop = FALSE]
     }
   }
   n_rows <- nrow(data)
   numeric_column <- function(column_name) {
-    if (is.null(column_name)) rep(NA_real_, n_rows) else as.numeric(data[[column_name]])
+    return(if (is.null(column_name)) rep(NA_real_, n_rows) else as.numeric(data[[column_name]]))
   }
 
   out <- data.frame(
@@ -289,7 +291,9 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
   eaf_values <- numeric_column(columns$eaf)
   out$maf <- if (!is.null(columns$maf)) numeric_column(columns$maf) else eaf_values
   out$maf <- pmin(out$maf, 1 - out$maf)
-  flip <- if (effect_allele == "minor" && !is.null(columns$eaf)) !is.na(eaf_values) & eaf_values > 0.5
+  flip <- if (effect_allele == "minor" && !is.null(columns$eaf)) {
+    !is.na(eaf_values) & eaf_values > 0.5
+  }
   if (!is.null(flip)) out$beta[flip] <- -out$beta[flip]
   if (!is.null(columns$af_case)) {
     # Frequencies of the effect (tested) allele among cases and among
@@ -331,7 +335,8 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
     raw_p <- data[[columns$p]]
     p_values <- if (is.numeric(raw_p)) raw_p else suppressWarnings(as.numeric(as.character(raw_p)))
     if (any(p_values < 0 | p_values > 1, na.rm = TRUE)) {
-      stop(sprintf("Column '%s' has values outside [0, 1]; if it holds -log10(P), pass it as `log10p =`.", columns$p),
+      stop(sprintf(paste0("Column '%s' has values outside [0, 1]; ",
+                          "if it holds -log10(P), pass it as `log10p =`."), columns$p),
            call. = FALSE)
     }
     out$logp <- -log10(p_values)
@@ -356,19 +361,32 @@ standardise_sumstats <- function(data, chr = NULL, pos = NULL, p = NULL,
 
   is_valid <- out$chr %in% .chr_levels & is.finite(out$pos) & is.finite(out$logp)
   if (any(!is_valid)) {
-    if (!quiet) message("Dropped ", sum(!is_valid), " variants with missing or non-standard chromosome, position or P-value.")
+    if (!quiet) {
+      message("Dropped ", sum(!is_valid),
+              " variants with missing or non-standard chromosome, position or P-value.")
+    }
     out <- out[is_valid, , drop = FALSE]
   }
   rownames(out) <- NULL
   used_columns <- unlist(columns[!vapply(columns, is.null, logical(1))])
-  if (!quiet) message("Using columns: ", paste(sprintf("%s = %s", names(used_columns), used_columns),
-                                                collapse = ", "))
+  if (!quiet) {
+    message("Using columns: ", paste(sprintf("%s = %s", names(used_columns), used_columns),
+                                     collapse = ", "))
+  }
   attr(out, "columns") <- used_columns
   attr(out, "has_effect") <- any(is.finite(out$beta)) && any(is.finite(out$se))
   attr(out, "has_maf") <- any(is.finite(out$maf))
   attr(out, "has_ccaf") <- !is.null(columns$af_case)
-  attr(out, "effect_scale") <- if (is.null(columns$beta) && !is.null(columns$or)) "log_or" else "beta"
-  attr(out, "effect_allele") <- if (effect_allele == "minor" && !is.null(columns$eaf)) "minor" else "as_is"
+  attr(out, "effect_scale") <- if (is.null(columns$beta) && !is.null(columns$or)) {
+    "log_or"
+  } else {
+    "beta"
+  }
+  attr(out, "effect_allele") <- if (effect_allele == "minor" && !is.null(columns$eaf)) {
+    "minor"
+  } else {
+    "as_is"
+  }
   class(out) <- c("maffect_sumstats", class(out))
-  out
+  return(out)
 }

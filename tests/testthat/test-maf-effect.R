@@ -4,15 +4,15 @@ point_layer <- function(plot, which = c("solid", "hollow", "cloud")) {
   which <- match.arg(which)
   i <- which(vapply(plot$layers, function(l) {
     if (!inherits(l$geom, "GeomPoint")) return(FALSE)
-    switch(which,
-           solid = identical(l$aes_params$colour, "white"),
-           hollow = identical(l$aes_params$fill, "white"),
-           cloud = identical(l$aes_params$colour, .ink$noise))
+    return(switch(which,
+                  solid = identical(l$aes_params$colour, "white"),
+                  hollow = identical(l$aes_params$fill, "white"),
+                  cloud = identical(l$aes_params$colour, .ink$noise)))
   }, logical(1)))
-  ggplot2::layer_data(plot, i)
+  return(ggplot2::layer_data(plot, i))
 }
 y_inverse <- function(p, y) {
-  ggplot2::ggplot_build(p)$layout$panel_scales_y[[1]]$get_transformation()$inverse(y)
+  return(ggplot2::ggplot_build(p)$layout$panel_scales_y[[1]]$get_transformation()$inverse(y))
 }
 
 test_that("the effect-vs-frequency plot builds and renders on the default pdf() device", {
@@ -21,7 +21,10 @@ test_that("the effect-vs-frequency plot builds and renders on the default pdf() 
   expect_silent(ggplot2::ggplot_build(p))
   f <- tempfile(fileext = ".pdf")
   grDevices::pdf(f)
-  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  on.exit({
+    grDevices::dev.off()
+    unlink(f)
+  }, add = TRUE)
   expect_no_error(print(p))
 })
 
@@ -50,7 +53,7 @@ test_that("only genome-wide significant loci are labelled, up to max_labels", {
   repel <- function(p) {
     i <- which(vapply(p$layers, function(l) inherits(l$geom, "GeomTextRepel"), logical(1)))
     lab <- ggplot2::layer_data(p, i)$label
-    lab[lab != ""]
+    return(lab[lab != ""])
   }
   loci <- find_loci(gw)
   lab <- repel(effect_vs_maf(gw, suggestive = 1e-5))
@@ -91,16 +94,16 @@ test_that("odds ratios are labelled as the odds ratio of the risk allele", {
 # lead effects top the boundary's rare end).
 boundary_gwas <- function(k = 0.02) {
   f <- c(0.4, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01)
-  data.frame(CHR = "1", BP = seq_along(f) * 1000,
-             P = c(1e-9, 1e-9, 1e-9, 1e-3, 0.5, 0.5, 0.5),
-             BETA = c(2.0, -1.5, 1.0, 0, 0, 0, 0),
-             SE = k / sqrt(2 * f * (1 - f)), EAF = f)
+  return(data.frame(CHR = "1", BP = seq_along(f) * 1000,
+                    P = c(1e-9, 1e-9, 1e-9, 1e-3, 0.5, 0.5, 0.5),
+                    BETA = c(2.0, -1.5, 1.0, 0, 0, 0, 0),
+                    SE = k / sqrt(2 * f * (1 - f)), EAF = f))
 }
 
 line_layer <- function(plot) {
   i <- which(vapply(plot$layers, function(l) inherits(l$geom, "GeomLine"), logical(1)))
   if (!length(i)) return(NULL)
-  ggplot2::layer_data(plot, i[1])
+  return(ggplot2::layer_data(plot, i[1]))
 }
 
 test_that("the detection boundary is the study's own typical SE at each frequency", {

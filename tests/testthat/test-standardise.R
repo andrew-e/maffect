@@ -60,7 +60,7 @@ test_that("odds ratios are used on the log scale", {
 test_that("P-values that underflowed to zero are recovered from beta/se", {
   x <- data.frame(CHR = 1, BP = 1:2, P = c(0, 0), BETA = c(4, 0.1), SE = c(0.1, NA))
   d <- suppressWarnings(standardise_sumstats(x))
-  expect_gt(d$logp[1], 340)   # z = 40
+  expect_gt(d$logp[1], 340)   # z of 40
   expect_lt(d$logp[1], 352)
   expect_warning(standardise_sumstats(x), "could not be recovered")
 })

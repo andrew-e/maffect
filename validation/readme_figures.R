@@ -7,8 +7,10 @@
 suppressPackageStartupMessages(devtools::load_all(".", quiet = TRUE))
 fig <- "man/figures"
 sv <- function(p, n, w = 12, h = 6.5) {
-  ggplot2::ggsave(file.path(fig, n), p, width = w, height = h, dpi = 150, device = ragg::agg_png, bg = "white")
+  ggplot2::ggsave(file.path(fig, n), p, width = w, height = h, dpi = 150, device = ragg::agg_png,
+                  bg = "white")
   message("wrote ", n)
+  return(invisible(NULL))
 }
 gwas <- simulate_gwas()
 
@@ -31,10 +33,11 @@ if (file.exists(glgc)) {
   chr_pos <- do.call(rbind, strsplit(ldl$SNP_hg19, ":", fixed = TRUE))   # "chr10:9960129"
   ldl$CHR <- chr_pos[, 1]
   ldl$BP <- as.numeric(chr_pos[, 2])
-  sv(manhattan(ldl, eaf = "Freq.A1.1000G.EUR", build = "GRCh37") +
-       patchwork::plot_annotation(
-         caption = "GLGC 2013 LDL cholesterol (Willer et al., Nat Genet 2013), 2.4M variants"),
-     "manhattan_glgc_ldl.png")
+  glgc_plot <- manhattan(ldl, eaf = "Freq.A1.1000G.EUR", build = "GRCh37") +
+    patchwork::plot_annotation(
+      caption = "GLGC 2013 LDL cholesterol (Willer et al., Nat Genet 2013), 2.4M variants"
+    )
+  sv(glgc_plot, "manhattan_glgc_ldl.png")
 }
 
 # Custom labels: gene and rsID, novel loci in bold.
@@ -61,12 +64,17 @@ replication$P <- 2 * pnorm(-abs(z))
 # women-only (PNPLA3, GPAM, HFE, PLTP, and the rare ANGPTL4 and LCAT variants).
 women_loci <- sim_loci
 women_loci <- women_loci[!women_loci$gene %in% c("HNF1A", "TOP1", "MAFB", "LIPG", "ASGR1"), ]
-women_loci$z <- women_loci$z * ifelse(women_loci$gene %in% c("APOE", "LPA"), 0.6,
-                                      ifelse(women_loci$gene %in% c("ABO", "FADS2", "CELSR2"), 1.3, 1))
-women_loci <- rbind(women_loci, data.frame(
-  gene = c("PNPLA3", "GPAM", "HFE", "PLTP", "ANGPTL4", "LCAT"),
-  maf = c(0.25, 0.30, 0.07, 0.18, 0.004, 0.003),
-  z = c(12, 8, 6.5, 6, -9, 8.5)))
+women_loci$z <- women_loci$z *
+  ifelse(women_loci$gene %in% c("APOE", "LPA"), 0.6,
+         ifelse(women_loci$gene %in% c("ABO", "FADS2", "CELSR2"), 1.3, 1))
+women_loci <- rbind(
+  women_loci,
+  data.frame(
+    gene = c("PNPLA3", "GPAM", "HFE", "PLTP", "ANGPTL4", "LCAT"),
+    maf = c(0.25, 0.30, 0.07, 0.18, 0.004, 0.003),
+    z = c(12, 8, 6.5, 6, -9, 8.5)
+  )
+)
 women <- simulate_gwas(n = 120000, loci = women_loci, seed = 7)
 sv(miami_plot(gwas, women, names = c("Men", "Women")), "miami_sim.png", w = 12, h = 8)
 sv(forest_plot(gwas, compare = replication, names = c("Discovery", "Replication")),

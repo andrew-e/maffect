@@ -4,16 +4,16 @@ gw2 <- replicate_gwas(gw)
 # Every point layer of a panel, stacked.
 all_points <- function(p) {
   i <- which(vapply(p$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1)))
-  do.call(rbind, lapply(i, function(k) {
+  return(do.call(rbind, lapply(i, function(k) {
     l <- ggplot2::layer_data(p, k)
-    if (nrow(l)) l[, c("x", "y")]
-  }))
+    return(if (nrow(l)) l[, c("x", "y")])
+  })))
 }
 solid_points <- function(p) {
   i <- which(vapply(p$layers, function(l) {
-    inherits(l$geom, "GeomPoint") && identical(l$aes_params$colour, "white")
+    return(inherits(l$geom, "GeomPoint") && identical(l$aes_params$colour, "white"))
   }, logical(1)))
-  ggplot2::layer_data(p, i)
+  return(ggplot2::layer_data(p, i))
 }
 y_range <- function(p) ggplot2::ggplot_build(p)$layout$panel_params[[1]]$y.range
 x_range <- function(p) ggplot2::ggplot_build(p)$layout$panel_params[[1]]$x.range
@@ -21,7 +21,7 @@ x_range <- function(p) ggplot2::ggplot_build(p)$layout$panel_params[[1]]$x.range
 # -log10(P) panel the top x-axis title, below the legend), or below (a caption).
 tags <- function(p) {
   top <- p$scales$get_scales("x")$secondary.axis$name
-  c(unlist(p$labels[c("title", "caption")]), if (is.character(top)) c(x.top = top))
+  return(c(unlist(p$labels[c("title", "caption")]), if (is.character(top)) c(x.top = top)))
 }
 
 test_that("the Miami plot builds and renders on the default pdf() device", {
@@ -31,7 +31,10 @@ test_that("the Miami plot builds and renders on the default pdf() device", {
   for (k in 1:4) expect_silent(ggplot2::ggplot_build(p[[k]]))
   f <- tempfile(fileext = ".pdf")
   grDevices::pdf(f)
-  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  on.exit({
+    grDevices::dev.off()
+    unlink(f)
+  }, add = TRUE)
   expect_no_error(print(p))
   expect_no_error(print(miami_plot(gw, gw2, suggestive = 1e-5, label_angle = 90,
                                    maf_scale = "continuous")))
@@ -52,7 +55,9 @@ test_that("the first GWAS rises, the second hangs, on one -log10(P) scale", {
 
 test_that("one bold rule separates the -log10(P) plot from the |beta| plot", {
   p <- miami_plot(gw, gw2)
-  is_bold <- function(l) inherits(l$geom, "GeomHline") && identical(l$aes_params$linewidth, .ground_width)
+  is_bold <- function(l) {
+    return(inherits(l$geom, "GeomHline") && identical(l$aes_params$linewidth, .ground_width))
+  }
   expect_true(any(vapply(p[[3]]$layers, is_bold, logical(1))))
   # Nothing else is drawn bold: not the axis between the -log10(P) halves...
   for (k in c(1, 2, 4)) {
@@ -118,7 +123,7 @@ test_that("halves are named, and labels can come from a table", {
   label_text <- function(panel) {
     i <- which(vapply(panel$layers, function(l) inherits(l$geom, "GeomTextRepel"), logical(1)))
     lab <- ggplot2::layer_data(panel, i)$label
-    lab[lab != ""]
+    return(lab[lab != ""])
   }
   k <- which(gw$P > 0.5)[1]
   only_top <- gw2[gw2$SNP != gw$SNP[k], ]

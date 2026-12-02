@@ -5,13 +5,13 @@ replicate_gwas <- function(gw, shrink = 0.75, seed = 7) {
     old <- if (exists(".Random.seed", envir = globalenv())) get(".Random.seed", envir = globalenv())
     on.exit(if (!is.null(old)) assign(".Random.seed", old, envir = globalenv()))
     set.seed(seed)
-    code
+    return(code)
   }
-  withr_seed({
+  return(withr_seed({
     z <- shrink * gw$BETA / gw$SE + sqrt(1 - shrink^2) * stats::rnorm(nrow(gw))
     out <- gw
     out$BETA <- z * gw$SE
     out$P <- 2 * stats::pnorm(-abs(z))
     out
-  })
+  }))
 }

@@ -23,7 +23,7 @@
     info <- tryCatch(systemfonts::font_info(family = family), error = function(e) NULL)
     if (!is.null(info) && nrow(info) && identical(info$family[1], family)) return(family)
   }
-  NULL
+  return(NULL)
 }
 
 .register_fonts <- function(alias = .font_alias) {
@@ -43,17 +43,19 @@
   if (exists("quartzFonts", envir = asNamespace("grDevices"))) {
     styles <- list(c("normal", FALSE), c("bold", FALSE), c("normal", TRUE), c("bold", TRUE))
     postscript_names <- vapply(styles, function(style) {
-      systemfonts::font_info(family = sans, weight = style[1], italic = as.logical(style[2]))$name[1]
+      return(systemfonts::font_info(family = sans, weight = style[1],
+                                    italic = as.logical(style[2]))$name[1])
     }, "")
     try(do.call(grDevices::quartzFonts,
-                stats::setNames(list(grDevices::quartzFont(postscript_names)), alias)), silent = TRUE)
+                stats::setNames(list(grDevices::quartzFont(postscript_names)), alias)),
+        silent = TRUE)
   }
   if (.Platform$OS.type == "windows") {
     windows_fonts <- get("windowsFonts", envir = asNamespace("grDevices"))
     windows_font <- get("windowsFont", envir = asNamespace("grDevices"))
     try(do.call(windows_fonts, stats::setNames(list(windows_font(sans)), alias)), silent = TRUE)
   }
-  invisible(sans)
+  return(invisible(sans))
 }
 
 .onLoad <- function(libname, pkgname) {

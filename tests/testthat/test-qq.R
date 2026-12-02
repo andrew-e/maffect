@@ -2,12 +2,12 @@ gw <- simulate_gwas(n_variants = 5e4, seed = 1)
 
 point_data <- function(p) {
   i <- which(vapply(p$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1)))
-  ggplot2::layer_data(p, i)
+  return(ggplot2::layer_data(p, i))
 }
 
 legend_text <- function(p) {
   labels <- ggplot2::ggplot_build(p)$plot$scales$get_scales("colour")$get_labels()
-  vapply(labels, function(e) paste(deparse(e), collapse = ""), "")
+  return(vapply(labels, function(e) paste(deparse(e), collapse = ""), ""))
 }
 
 test_that("the QQ plot builds and renders on the default pdf() device", {
@@ -16,7 +16,10 @@ test_that("the QQ plot builds and renders on the default pdf() device", {
   expect_silent(ggplot2::ggplot_build(p))
   f <- tempfile(fileext = ".pdf")
   grDevices::pdf(f)
-  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  on.exit({
+    grDevices::dev.off()
+    unlink(f)
+  }, add = TRUE)
   expect_no_error(print(p))
 })
 

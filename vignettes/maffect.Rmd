@@ -59,7 +59,7 @@ Anything unusual can be named explicitly:
 
 ```{r explicit, eval = FALSE}
 manhattan(sumstats, chr = "CHR", pos = "BP", p = "P-value",
-              eaf = "Freq.A1.1000G.EUR", build = "GRCh37")
+          eaf = "Freq.A1.1000G.EUR", build = "GRCh37")
 ```
 
 Only chromosome, position and *P* (or −log~10~ *P*) are required. Without effect and standard error columns there is no effect track; without allele frequencies, hits are drawn in one colour. Odds-ratio columns are used on the log scale. *P*-values too small for a double (written as text such as `1.24e-652`) are read exactly.

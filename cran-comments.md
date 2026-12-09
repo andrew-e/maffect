@@ -6,6 +6,8 @@ This is a new submission.
 
 * macOS Tahoe 26.7.3 (aarch64), R 4.5.3: `R CMD check --as-cran`, including the
   PDF manual (TinyTeX) and the `\donttest` examples
+* win-builder: Windows Server 2022 x64, R-devel (2026-12-09 r91045 ucrt) and
+  R 4.6.2
 
 ## R CMD check results
 

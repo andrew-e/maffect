@@ -168,7 +168,7 @@ first with \code{\link[=standardise_sumstats]{standardise_sumstats()}} and pass 
 }
 }
 \examples{
-men <- simulate_gwas(n_variants = 2e5, seed = 1)
-women <- simulate_gwas(n_variants = 2e5, seed = 2)
+men <- simulate_gwas(n_variants = 5e4, seed = 1)
+women <- simulate_gwas(n_variants = 5e4, seed = 2)
 miami_plot(men, women)
 }

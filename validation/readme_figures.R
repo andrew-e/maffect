@@ -6,8 +6,11 @@
 # present (see validation/README.md).
 suppressPackageStartupMessages(devtools::load_all(".", quiet = TRUE))
 fig <- "man/figures"
+# 100 dpi: a 12-inch plot is 1200 px wide, more than GitHub's README column, and
+# the figures ship in the CRAN tarball, so higher resolution only adds size.
+dpi <- 100
 sv <- function(p, n, w = 12, h = 6.5) {
-  ggplot2::ggsave(file.path(fig, n), p, width = w, height = h, dpi = 150, device = ragg::agg_png,
+  ggplot2::ggsave(file.path(fig, n), p, width = w, height = h, dpi = dpi, device = ragg::agg_png,
                   bg = "white")
   message("wrote ", n)
   return(invisible(NULL))
@@ -21,7 +24,7 @@ sv(manhattan(gwas, suggestive = 1e-5), "manhattan_sim.png")
 sv(qq_plot(gwas), "qq_sim.png", w = 6, h = 6)
 
 # Before: the same data through qqman.
-ragg::agg_png(file.path(fig, "qqman_sim.png"), width = 12, height = 5, units = "in", res = 150)
+ragg::agg_png(file.path(fig, "qqman_sim.png"), width = 12, height = 5, units = "in", res = dpi)
 qq <- data.frame(CHR = gwas$CHR, BP = gwas$BP, P = pmax(gwas$P, 1e-300), SNP = gwas$SNP)
 qqman::manhattan(qq)
 invisible(dev.off())

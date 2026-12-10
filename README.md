@@ -95,7 +95,7 @@ Aqua is slightly under 3:1 contrast against white. The legend and direct labels 
 - **GLGC 2013 LDL cholesterol**, 2.4 million variants on hg19.
 - **The example binary-trait outputs that ship with REGENIE and SAIGE**, including SAIGE on chromosome X. The −log₁₀ *P* values computed by the package match those in the files exactly.
 
-`vignette("maffect")` walks through the options. A draft JOSS paper is in [article/paper.md](article/paper.md).
+`vignette("maffect")` walks through the options. A draft JOSS paper is in [article/paper.md](https://github.com/andrew-e/maffect/blob/main/article/paper.md).
 
 ## Annotating loci
 
@@ -241,7 +241,7 @@ The same simulated GWAS through `qqman::manhattan()`:
 
 ## Getting help and contributing
 
-Questions, bug reports and suggestions are welcome as [GitHub issues](https://github.com/andrew-e/maffect/issues); see [CONTRIBUTING](.github/CONTRIBUTING.md) for what to include and how to propose changes. Please note that the maffect project is released with a [Contributor Code of Conduct](CODE_OF_CONDUCT.md). By contributing to this project, you agree to abide by its terms.
+Questions, bug reports and suggestions are welcome as [GitHub issues](https://github.com/andrew-e/maffect/issues); see [CONTRIBUTING](https://github.com/andrew-e/maffect/blob/main/.github/CONTRIBUTING.md) for what to include and how to propose changes. Please note that the maffect project is released with a [Contributor Code of Conduct](https://github.com/andrew-e/maffect/blob/main/CODE_OF_CONDUCT.md). By contributing to this project, you agree to abide by its terms.
 
 ## Citation
 
@@ -249,4 +249,4 @@ If you use maffect in published work, please cite it; `citation("maffect")` give
 
 ## Validation
 
-The scripts in [`validation/`](validation/) reproduce the benchmarks and the real-data results in the paper and README (FinnGen release 12, GLGC 2013, and timings against qqman, topr and CMplot).
+The scripts in [`validation/`](https://github.com/andrew-e/maffect/tree/main/validation) reproduce the benchmarks and the real-data results in the paper and README (FinnGen release 12, GLGC 2013, and timings against qqman, topr and CMplot).

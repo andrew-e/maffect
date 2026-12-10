@@ -44,6 +44,6 @@ of "hits" for labelling; it does not use LD, so two independent signals
 closer than \code{window} are reported as one locus.
 }
 \examples{
-gwas <- simulate_gwas()
+gwas <- simulate_gwas(n_variants = 2e5)
 find_loci(gwas)
 }

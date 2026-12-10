@@ -44,8 +44,8 @@
 #'   `+ patchwork::plot_annotation(title = "...")`.
 #' @export
 #' @examples
-#' men <- simulate_gwas(n_variants = 2e5, seed = 1)
-#' women <- simulate_gwas(n_variants = 2e5, seed = 2)
+#' men <- simulate_gwas(n_variants = 5e4, seed = 1)
+#' women <- simulate_gwas(n_variants = 5e4, seed = 2)
 #' miami_plot(men, women)
 miami_plot <- function(top, bottom, ..., names = NULL, build = c("GRCh38", "GRCh37"),
                        threshold = 5e-8, suggestive = NULL,

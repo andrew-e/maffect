@@ -23,7 +23,7 @@
 #'   inside the gene).
 #' @export
 #' @examples
-#' gwas <- simulate_gwas()
+#' gwas <- simulate_gwas(n_variants = 2e5)
 #' find_loci(gwas)
 find_loci <- function(data, threshold = 5e-8, window = 5e5,
                       annotate = "nearest_gene",

@@ -95,7 +95,7 @@ Aqua is slightly under 3:1 contrast against white. The legend and direct labels 
 - **GLGC 2013 LDL cholesterol**, 2.4 million variants on hg19.
 - **The example binary-trait outputs that ship with REGENIE and SAIGE**, including SAIGE on chromosome X. The −log₁₀ *P* values computed by the package match those in the files exactly.
 
-`vignette("maffect")` walks through the options. A draft JOSS paper is in [article/paper.md](https://github.com/andrew-e/maffect/blob/main/article/paper.md).
+`vignette("maffect")` walks through the options.
 
 ## Annotating loci
 

@@ -197,9 +197,17 @@ simulate_gwas <- function(n_variants = 1e6, n = 150000,
   attr(out, "causal") <- causal
   index_a <- as.integer(unlist(lapply(ld_rows, function(signal) rep(signal$a, length(signal$b)))))
   index_b <- as.integer(unlist(lapply(ld_rows, `[[`, "b")))
+  # A later locus can change the frequency of a variant that an earlier signal
+  # recorded LD with (LDLR's rare variant sits next to its common one), so cap
+  # each r² at what the final frequencies allow, and report it only if it is
+  # still above LDproxy's floor.
+  r2 <- as.numeric(unlist(lapply(ld_rows, `[[`, "r2")))
+  r2 <- round(pmin(r2, .max_ld_r(maf[index_a], maf[index_b])^2), 4)
+  reported <- r2 > 0.01
+  index_a <- index_a[reported]
+  index_b <- index_b[reported]
   attr(out, "ld") <- data.frame(CHR_A = chr[index_a], BP_A = pos[index_a], SNP_A = out$SNP[index_a],
                                 CHR_B = chr[index_b], BP_B = pos[index_b], SNP_B = out$SNP[index_b],
-                                R2 = round(as.numeric(unlist(lapply(ld_rows, `[[`, "r2"))), 4),
-                                stringsAsFactors = FALSE)
+                                R2 = r2[reported], stringsAsFactors = FALSE)
   return(out)
 }

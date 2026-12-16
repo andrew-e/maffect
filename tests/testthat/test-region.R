@@ -46,11 +46,50 @@ test_that("the region is a variant, a gene or a range, or the top hit", {
   top <- d$pos[which.max(d$logp)]
   expect_equal(x_range(quiet()), top + c(-2.5e5, 2.5e5))
 
-  expect_error(region_plot(gw, snp = at("HMGCR"), gene = "HMGCR"), "one of")
+  expect_error(region_plot(gw, gene = "HMGCR", chr = 5, start = 75e6, end = 75.5e6,
+                           use_ld_info = FALSE), "not both")
   expect_error(region_plot(gw, gene = "NOTAGENE", use_ld_info = FALSE),
                "not in the GRCh38 gene table")
   expect_error(region_plot(gw, snp = "rs999", use_ld_info = FALSE), "not in the data")
   expect_error(region_plot(gw, chr = 5, start = 1e6, use_ld_info = FALSE), "together")
+})
+
+test_that("`snp` with a gene or a range keeps that region and is the LD reference", {
+  # LDLR has a common signal and, more significant, a rare one, not in LD.
+  ldlr <- causal[causal$gene == "LDLR", ]
+  common <- ldlr[ldlr$maf >= 0.05, ]
+  rare <- ldlr[ldlr$maf < 0.01, ]
+  common_id <- paste0(common$chr, ":", common$pos)
+  g <- genes_grch38[genes_grch38$gene == "LDLR", ]
+  # The fill of the point at position `x`, from whichever point layer has it.
+  fill_at <- function(panel, x) {
+    for (i in seq_along(panel$layers)) {
+      if (!is_point(panel$layers[[i]])) next
+      layer <- ggplot2::layer_data(panel, i)
+      if (any(layer$x == x)) return(layer$fill[layer$x == x][1])
+    }
+    return(NA_character_)
+  }
+
+  by_top <- suppressMessages(region_plot(gw, gene = "LDLR", ld = sim_ld))
+  by_common <- suppressMessages(region_plot(gw, gene = "LDLR", snp = common_id, ld = sim_ld))
+  expect_equal(x_range(by_common), c(g$start - 2.5e5, g$end + 2.5e5))
+  expect_equal(x_range(by_common), x_range(by_top))
+  expect_equal(lead_layer(by_top[[1]])$x, rare$pos)
+  expect_equal(lead_layer(by_common[[1]])$x, common$pos)
+  # LD is with the chosen variant: dark for itself, lightest bin for the rare hit.
+  expect_equal(lead_layer(by_common[[1]])$fill, .ld_colours()[5])
+  expect_equal(fill_at(by_common[[1]], rare$pos), .ld_colours()[1])
+  expect_equal(fill_at(by_top[[1]], common$pos), .ld_colours()[1])
+
+  by_range <- suppressMessages(region_plot(gw, chr = common$chr, start = common$pos - 1e5,
+                                           end = common$pos + 2e5, snp = common_id,
+                                           ld = sim_ld))
+  expect_equal(x_range(by_range), common$pos + c(-1e5, 2e5))
+  expect_equal(lead_layer(by_range[[1]])$x, common$pos)
+
+  expect_error(region_plot(gw, gene = "HMGCR", snp = common_id, use_ld_info = FALSE),
+               "outside the region")
 })
 
 test_that("r2 is binned, with frequency-capped variants in the lowest bin", {
@@ -185,4 +224,8 @@ test_that("simulated GWAS carry the LD they were built with", {
   expect_named(sim_ld, c("CHR_A", "BP_A", "SNP_A", "CHR_B", "BP_B", "SNP_B", "R2"))
   expect_true(all(sim_ld$R2 > 0.01 & sim_ld$R2 <= 1))
   expect_true(all(sim_ld$SNP_A %in% gw$SNP) && all(sim_ld$SNP_B %in% gw$SNP))
+  # Every r² is possible for the final frequencies (EAF is rounded to 4 digits).
+  maf <- pmin(gw$EAF, 1 - gw$EAF)
+  bound <- .max_ld_r(maf[match(sim_ld$SNP_A, gw$SNP)], maf[match(sim_ld$SNP_B, gw$SNP)])^2
+  expect_true(all(sim_ld$R2 <= bound * 1.01 + 1e-4))
 })

@@ -1,3 +1,14 @@
+# maffect (development version)
+
+* `region_plot()` accepts `snp` together with `gene`, or with `chr`, `start`
+  and `end`: the region stays as given and `snp` becomes the lead whose LD the
+  colours show. A locus with a common and a rare signal that are not in LD can
+  then be shown once for each, over the same region.
+* `simulate_gwas()` no longer reports r² that the final allele frequencies
+  rule out: when a later locus lands on a variant an earlier signal recorded
+  LD with (as `LDLR`'s rare variant does next to its common one), the r² is
+  capped at the frequency bound.
+
 # maffect 0.1.0
 
 First release.

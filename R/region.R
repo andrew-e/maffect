@@ -32,18 +32,25 @@
 #' (`use_ld_info = FALSE`, or LDlink unreachable) the plot is a zoomed-in
 #' Manhattan plot: hits coloured by frequency class.
 #'
-#' The region is given by one of `snp`, `gene`, or `chr`, `start` and `end`;
-#' with none of them, it is centred on the most significant variant. Every
-#' call standardises `data`: for several plots of a large GWAS, standardise it
-#' once with [standardise_sumstats()] and pass the result.
+#' The region is given by `snp`, `gene`, or `chr`, `start` and `end`; with
+#' none of them, it is centred on the most significant variant. The lead is
+#' the region's most significant variant unless `snp` names another. `snp` can
+#' be combined with `gene`, or with `chr`, `start` and `end`, to keep that
+#' region and show LD with a variant of your choice: for a locus with a common
+#' and a rare signal that are not in LD, one plot for each signal, over the
+#' same region. Every call standardises `data`: for several plots of a large
+#' GWAS, standardise it once with [standardise_sumstats()] and pass the result.
 #'
 #' @inheritParams manhattan
-#' @param snp The lead variant, by ID (`"rs7412"`, or the data's own IDs) or
-#'   position (`"19:44908822"`). The region is `flank` base pairs either side.
+#' @param snp The lead variant, whose r² with every other variant is the
+#'   colour, by ID (`"rs7412"`, or the data's own IDs) or position
+#'   (`"19:44908822"`). On its own it also sets the region, `flank` base pairs
+#'   either side; with `gene`, or `chr`, `start` and `end`, it must lie inside
+#'   that region.
 #' @param gene A gene symbol: the region is the gene, plus `flank` either side.
 #' @param chr,start,end The region by position.
-#' @param flank Base pairs either side of `snp` or `gene`, or of the most
-#'   significant variant.
+#' @param flank Base pairs either side of `gene`, of `snp` when it sets the
+#'   region, or of the most significant variant.
 #' @param use_ld_info Colour by LD with the lead? `TRUE` (the default) needs LD
 #'   from `ld`; `FALSE` draws without LD, ignoring `ld`.
 #' @param ld Where r² with the lead comes from: `"ldlink"` (the default; needs a
@@ -70,6 +77,11 @@
 #' causal <- attr(gwas, "causal")
 #' hmgcr <- causal[causal$gene == "HMGCR", ]
 #' region_plot(gwas, snp = paste0(hmgcr$chr, ":", hmgcr$pos), ld = attr(gwas, "ld"))
+#' # LDLR has a common and a rare signal: LD with the common one, over the gene
+#' # (without `snp`, LD is with the most significant variant of the region):
+#' ldlr <- causal[causal$gene == "LDLR" & causal$maf >= 0.05, ]
+#' region_plot(gwas, gene = "LDLR", snp = paste0(ldlr$chr, ":", ldlr$pos),
+#'             ld = attr(gwas, "ld"))
 #' \donttest{
 #' # LD from LDlink (needs LDLINK_TOKEN):
 #' if (nzchar(Sys.getenv("LDLINK_TOKEN"))) region_plot(gwas, gene = "HMGCR")
@@ -87,9 +99,8 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
                         base_size = 10, point_size = 1) {
   build <- match.arg(build)
   effect_scale <- match.arg(effect_scale)
-  if ((!is.null(snp)) + (!is.null(gene)) +
-        (!is.null(chr) || !is.null(start) || !is.null(end)) > 1) {
-    stop("Give the region as one of `snp`, `gene`, or `chr`, `start` and `end`.", call. = FALSE)
+  if (!is.null(gene) && (!is.null(chr) || !is.null(start) || !is.null(end))) {
+    stop("Give the region as `gene`, or as `chr`, `start` and `end`, not both.", call. = FALSE)
   }
   if (use_ld_info && identical(ld, "ldlink") && !nzchar(token)) {
     stop("LDLINK_TOKEN is not set. If you want LD information, get a token here: ",
@@ -184,8 +195,12 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
   return(region_panel)
 }
 
-# The region and, if given by `snp`, its lead variant (a row of `sumstats`).
+# The region, and its lead variant (a row of `sumstats`) when `snp` names it or
+# the region is centred on the most significant variant. With `gene` or a
+# range, `snp` keeps that region and must lie inside it; without a lead here,
+# region_plot() takes the region's most significant variant.
 .region_window <- function(sumstats, snp, gene, chr, start, end, flank, build, gene_table) {
+  lead_row <- NULL
   if (!is.null(snp)) {
     snp <- as.character(snp)
     parts <- regmatches(snp, regexec("^(chr)?([0-9]{1,2}|X|Y|XY|MT)[:_]([0-9]+)$", snp,
@@ -200,25 +215,35 @@ region_plot <- function(data, ..., snp = NULL, gene = NULL, chr = NULL, start = 
     if (!length(lead_row) || is.na(lead_row)) {
       stop("Variant ", snp, " is not in the data.", call. = FALSE)
     }
-    return(list(chr = sumstats$chr[lead_row], start = sumstats$pos[lead_row] - flank,
-                end = sumstats$pos[lead_row] + flank, lead = lead_row))
   }
+  region <- NULL
   if (!is.null(gene)) {
     genes <- gene_table %||% .gene_table(build)
     genes <- genes[toupper(genes$gene) == toupper(gene), , drop = FALSE]
     if (!nrow(genes)) stop("Gene ", gene, " is not in the ", build, " gene table.", call. = FALSE)
-    return(list(chr = .normalise_chr(genes$chr[1]), start = genes$start[1] - flank,
-                end = genes$end[1] + flank))
-  }
-  if (!is.null(chr) || !is.null(start) || !is.null(end)) {
+    region <- list(chr = .normalise_chr(genes$chr[1]), start = genes$start[1] - flank,
+                   end = genes$end[1] + flank)
+  } else if (!is.null(chr) || !is.null(start) || !is.null(end)) {
     if (is.null(chr) || is.null(start) || is.null(end) || start >= end) {
       stop("Give `chr`, `start` and `end` together, with `start` < `end`.", call. = FALSE)
     }
-    return(list(chr = .normalise_chr(chr), start = start, end = end))
+    region <- list(chr = .normalise_chr(chr), start = start, end = end)
   }
-  lead_row <- which.max(sumstats$logp)
-  return(list(chr = sumstats$chr[lead_row], start = sumstats$pos[lead_row] - flank,
-              end = sumstats$pos[lead_row] + flank, lead = lead_row))
+  if (is.null(region)) {
+    lead_row <- lead_row %||% which.max(sumstats$logp)
+    return(list(chr = sumstats$chr[lead_row], start = sumstats$pos[lead_row] - flank,
+                end = sumstats$pos[lead_row] + flank, lead = lead_row))
+  }
+  if (!is.null(lead_row) && (sumstats$chr[lead_row] != region$chr ||
+                               sumstats$pos[lead_row] < region$start ||
+                               sumstats$pos[lead_row] > region$end)) {
+    position <- function(x) format(x, scientific = FALSE, trim = TRUE)
+    stop("Variant ", snp, " (", sumstats$chr[lead_row], ":", position(sumstats$pos[lead_row]),
+         ") is outside the region ", region$chr, ":", position(region$start), "-",
+         position(region$end), ".", call. = FALSE)
+  }
+  region$lead <- lead_row
+  return(region)
 }
 
 # r² of every variant of the region `region_variants` with its lead (row

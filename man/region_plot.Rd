@@ -37,15 +37,18 @@ detected automatically; see \code{\link[=standardise_sumstats]{standardise_sumst
 example \verb{chr = "CHROM", pos = "GENPOS", eaf = "A1FREQ"}, or
 \code{effect_allele = "as_is"}.}
 
-\item{snp}{The lead variant, by ID (\code{"rs7412"}, or the data's own IDs) or
-position (\code{"19:44908822"}). The region is \code{flank} base pairs either side.}
+\item{snp}{The lead variant, whose r² with every other variant is the
+colour, by ID (\code{"rs7412"}, or the data's own IDs) or position
+(\code{"19:44908822"}). On its own it also sets the region, \code{flank} base pairs
+either side; with \code{gene}, or \code{chr}, \code{start} and \code{end}, it must lie inside
+that region.}
 
 \item{gene}{A gene symbol: the region is the gene, plus \code{flank} either side.}
 
 \item{chr, start, end}{The region by position.}
 
-\item{flank}{Base pairs either side of \code{snp} or \code{gene}, or of the most
-significant variant.}
+\item{flank}{Base pairs either side of \code{gene}, of \code{snp} when it sets the
+region, or of the most significant variant.}
 
 \item{build}{Genome build of the positions, used for gene labels.}
 
@@ -123,10 +126,14 @@ LD is fetched from LDlink by default, which needs a token in \code{LDLINK_TOKEN}
 (\code{use_ld_info = FALSE}, or LDlink unreachable) the plot is a zoomed-in
 Manhattan plot: hits coloured by frequency class.
 
-The region is given by one of \code{snp}, \code{gene}, or \code{chr}, \code{start} and \code{end};
-with none of them, it is centred on the most significant variant. Every
-call standardises \code{data}: for several plots of a large GWAS, standardise it
-once with \code{\link[=standardise_sumstats]{standardise_sumstats()}} and pass the result.
+The region is given by \code{snp}, \code{gene}, or \code{chr}, \code{start} and \code{end}; with
+none of them, it is centred on the most significant variant. The lead is
+the region's most significant variant unless \code{snp} names another. \code{snp} can
+be combined with \code{gene}, or with \code{chr}, \code{start} and \code{end}, to keep that
+region and show LD with a variant of your choice: for a locus with a common
+and a rare signal that are not in LD, one plot for each signal, over the
+same region. Every call standardises \code{data}: for several plots of a large
+GWAS, standardise it once with \code{\link[=standardise_sumstats]{standardise_sumstats()}} and pass the result.
 }
 \examples{
 gwas <- simulate_gwas(n_variants = 2e5)
@@ -134,6 +141,11 @@ gwas <- simulate_gwas(n_variants = 2e5)
 causal <- attr(gwas, "causal")
 hmgcr <- causal[causal$gene == "HMGCR", ]
 region_plot(gwas, snp = paste0(hmgcr$chr, ":", hmgcr$pos), ld = attr(gwas, "ld"))
+# LDLR has a common and a rare signal: LD with the common one, over the gene
+# (without `snp`, LD is with the most significant variant of the region):
+ldlr <- causal[causal$gene == "LDLR" & causal$maf >= 0.05, ]
+region_plot(gwas, gene = "LDLR", snp = paste0(ldlr$chr, ":", ldlr$pos),
+            ld = attr(gwas, "ld"))
 \donttest{
 # LD from LDlink (needs LDLINK_TOKEN):
 if (nzchar(Sys.getenv("LDLINK_TOKEN"))) region_plot(gwas, gene = "HMGCR")
